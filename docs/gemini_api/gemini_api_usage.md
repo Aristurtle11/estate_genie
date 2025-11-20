@@ -198,6 +198,36 @@ await main();
 
 Streaming can also be used for multi-turn conversations.
 
+## 项目内约定与配置（新增）
+
+本扩展的 TranslatorService 需要将下列约定映射到实际调用：
+
+### Prompt 来源
+- 翻译提示词：`asset/translate_prompts.txt`，在后台 Service Worker 通过 `chrome.runtime.getURL` 读取并缓存。
+- 标题生成提示词：直接在代码中拼装，包含「64 字内、吸引人、去装饰符」等要求；支持传入 `fallbackTitle` 与 `sourceUrl` 作为上下文。
+
+### 默认 GenerationConfig（现行 JS 行为）
+- 翻译：`temperature=0.3`, `topP=0.8`, `maxOutputTokens=65536`, `thinkingConfig.thinkingBudget=24567`
+- 标题：`temperature=0.6`, `topP=0.9`, `maxOutputTokens=1024`, `thinkingConfig.thinkingBudget=0`
+
+### 可配置项（映射到 AppSettings → GenerationConfig）
+- `geminiTemperature`
+- `geminiTopP`
+- `geminiTopK`
+- `geminiMaxOutputTokens`
+- `geminiThinkingBudget`（映射到 `thinkingConfig.thinkingBudget`）
+- `geminiSystemInstruction`
+- 模型名：`geminiModel`（默认 `gemini-2.5-pro`，允许 `gemini-2.5-flash` 等）
+
+### 单次翻译 vs 多轮标题
+- 翻译：单 turn `generateContent`，输入合成后的 markdown。
+- 标题：基于翻译对话历史开展多轮 `generateContent`（SDK chat 封装），返回 `history` 以支持“重新生成标题”。
+
+### 错误与兜底
+- 若缺少 API Key，需在准备阶段直接返回错误并提示配置。
+- 若无文本返回，需将 `finishReason`（若有）包装为错误。
+- 上述配置项未提供时，使用默认值；提供时覆盖 `generationConfig`。
+
 ```js
 import { GoogleGenAI } from "@google/genai";
 
