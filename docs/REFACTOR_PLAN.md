@@ -117,6 +117,18 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 确保 Rollup 输出使用稳定命名：`entryFileNames: "[name].js"`，以便 manifest 静态引用。
 - 可选：为资源复制配置（publicDir 或 Rollup copy 插件）确保 asset 文件被拷贝。
 
+## 构建与静态资源拷贝流程（新增）
+
+唯一方案：使用 Vite 默认 `publicDir`
+- 将 `asset/` 目录放置于 `chrome_extension_refact/public/asset/`（保持目录名和文件名不变）。
+- 保持 `vite.config.ts` 的 `publicDir` 默认值为 `"public"`。
+- 构建时，Vite 会原样将 `public/asset/*` 复制到 `dist/asset/*`，路径与代码中的 `chrome.runtime.getURL("asset/xxx")`、Manifest `web_accessible_resources` 完全一致。
+
+验证清单
+- 运行 `npm run build` 后，确认 `dist/asset/long.png`、`dist/asset/squre.png`、`dist/asset/translate_prompts.txt` 均存在。
+- 检查 `dist/background.js`、`dist/content.js` 等入口文件存在且与 Manifest 路径匹配。
+- 任何资源 404 时，首先检查 `public/asset` 是否齐全，其次确认 Vite 输出目录中路径是否为 `dist/asset/...`。
+
 ## 测试迁移计划（新增）
 
 - 迁移现有 JS 测试到 TS/Vitest：
