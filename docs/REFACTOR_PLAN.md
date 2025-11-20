@@ -79,6 +79,28 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 3.  Load into Chrome `chrome://extensions` -> "Load Unpacked".
 4.  Verify functionality on target sites.
 
+## Manifest 与构建产物映射（新增）
+
+| 角色/入口              | 源文件（ts/html）            | 期望产物路径（dist）     | Manifest 字段                          |
+|------------------------|------------------------------|--------------------------|----------------------------------------|
+| 后台 Service Worker    | src/background/index.ts      | dist/background.js       | `background.service_worker` + `"type":"module"` |
+| 内容脚本               | src/content/index.ts         | dist/content.js          | `content_scripts[*].js`                |
+| Popup                  | src/popup/index.html         | dist/popup/index.html    | `action.default_popup`                 |
+| Options                | src/options/index.html       | dist/options/index.html  | `options_page`                         |
+
+- `content_scripts.matches`: `["https://www.realtor.com/news/*", "https://www.realtor.com/advice/*"]`
+- `host_permissions`: 与 matches 对齐（如扩展目标域，在此增加）。
+- `permissions`: `["downloads", "storage", "scripting", "tabs", "activeTab"]`（保持现有功能）。
+- `web_accessible_resources`: 确保 `asset/long.png`, `asset/squre.png`, `asset/translate_prompts.txt` 等静态文件可访问，可使用：
+  ```json
+  {
+    "resources": ["asset/*"],
+    "matches": ["<all_urls>"]
+  }
+  ```
+- 输出命名约定：Vite/Rollup 设置 `entryFileNames: "[name].js"`，保证上表文件名稳定与 Manifest 引用一致。
+- 资源复制：使用 `publicDir` 或 Rollup copy 插件将 `asset/*` 原样复制到 dist，使路径保持 `asset/...` 以匹配 `web_accessible_resources`。
+
 ## 下载与权限要求（新增）
 
 - Manifest 必须保留：
