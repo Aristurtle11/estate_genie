@@ -136,3 +136,20 @@ src/
 - **迁移占位**：保留 `migrateImageCacheIfNeeded` 占位实现，未来可扩展为 IndexedDB/持久化；当前为 no-op。
 - **错误处理**：抓取失败的图片仍写入缓存并带上 `error` 字段，保证序号连续，上传阶段可感知并决定跳过/报错。
 - **与上传策略的衔接**：缓存项需带 `uploadStrategy`（permanent/buffer），上传时按策略选择 WeChat 接口；未指定则默认正文图 buffer，封面候选在业务层决定。
+
+## 8. 赞助图与名片插入规则（新增）
+
+- **资源**：`asset/long.png`（赞助图），`asset/squre.png`（名片图，注意文件名拼写）。需在构建产物中复制并可通过 `chrome.runtime.getURL` 获取。
+- **插入时机**：在内容接收后，`ensureSponsorPlacement` 将：
+  - 检测是否已有赞助图；若无，则找到段落最多的图片间隙，在其后插入赞助图。赞助图 `sequence` 设为 `Number.MAX_SAFE_INTEGER` 后再整体重排。
+  - 若无名片图，则在末尾追加名片图并赋予下一个序号。
+- **序号重排**：插入后，对所有图片按出现顺序重新分配 `sequence = 1..n`，确保占位与上传一致。
+- **标记**：
+  - 赞助图：`isSponsor: true`，`sponsorId: "__wash_articles_sponsor__"`。
+  - 名片图：`isBusinessCard: true`。
+- **上传策略**：
+  - 赞助图默认走正文 buffer 上传（不占永久素材配额），可按需在业务层配置为 `uploadStrategy = "buffer"`。
+  - 名片图通常作为正文附图，不用作封面。
+- **排版行为**：
+  - 赞助图渲染后附带间距行（Spacer）。
+  - 名片图在排版中单独渲染为“业务卡片”版块，带固定文案（见 Formatter 章节）；若后续要可配置，应抽取到设置或模板。
