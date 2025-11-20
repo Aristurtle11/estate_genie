@@ -143,6 +143,26 @@ export interface IWeChatService {
 }
 ```
 
+#### 1.2.a 上传策略与旧实现差异（新增）
+
+- **封面图**：使用 `add_material`（永久素材，计入配额），返回 `media_id`；对应字段 `thumb_media_id`。
+- **正文图**：使用 `uploadImg`（图文消息内图片，不占配额），返回可直接外链的 `url`。
+- **legacy 行为**：现有 JS 版本统一走 `add_material`。重构需：
+  - 在解析图片时标记 `uploadStrategy`（首图或配置项作为封面 -> `permanent`；其余 -> `buffer`）。
+  - 兼容 fallback：如 `uploadImg` 不可用时，可回退封面/正文均走 `add_material`，但需在代码和 UI 中提示配额影响。
+- **排序与选择**：默认第一张有效图片为封面候选；若用户设置了 `wechatThumbMediaId`，优先使用设置值。
+
+#### 1.2.b Access Token 获取与刷新（stable_token）
+
+- 使用稳定版 token 接口 `cgi-bin/stable_token`（见 `wechat_official_token_fetch.md`）。
+- 存储：`wechatAccessToken`、`wechatTokenExpiresAt`。
+- 刷新策略：
+  - 缓存命中且未过期直接复用；
+  - 检测到错误码 40001/40014/42001/42002/42003 视为 token 失效，触发强制刷新；
+  - 使用单例 Promise 去重，避免重复刷新；
+  - 支持 `force_refresh` 来自 UI。
+- 错误传播：将 `errcode/errmsg` 透传至调用层与 UI。
+
 ### 1.3. Formatter Service
 
 Pure logic to transform internal block structures into final HTML for WeChat.
