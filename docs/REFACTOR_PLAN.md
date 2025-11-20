@@ -129,6 +129,40 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 检查 `dist/background.js`、`dist/content.js` 等入口文件存在且与 Manifest 路径匹配。
 - 任何资源 404 时，首先检查 `public/asset` 是否齐全，其次确认 Vite 输出目录中路径是否为 `dist/asset/...`。
 
+## 路径别名与 tsconfig 约定（新增）
+
+统一启用别名，避免深层 `../../`：
+- 别名规范：
+  - `@/*` → `src/*`
+  - `@shared/*` → `src/shared/*`
+  - `@types/*` → `src/types/*`
+- `tsconfig.json`：
+  ```json
+  {
+    "compilerOptions": {
+      "baseUrl": ".",
+      "paths": {
+        "@/*": ["src/*"],
+        "@shared/*": ["src/shared/*"],
+        "@types/*": ["src/types/*"]
+      }
+    }
+  }
+  ```
+- `vite.config.ts`：
+  ```ts
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+      '@shared': path.resolve(__dirname, 'src/shared'),
+      '@types': path.resolve(__dirname, 'src/types'),
+    },
+  },
+  ```
+- Vitest（同 Vite 配置，或通过 `test.alias` / `resolve.alias` 保持一致）。
+- ESLint：如使用 `eslint-import-resolver-alias` 或 TypeScript resolver，配置与上面路径保持一致。
+- 代码书写约定：新代码一律使用别名；迁移旧模块时同步替换相对路径。
+
 ## 测试迁移计划（新增）
 
 - 迁移现有 JS 测试到 TS/Vitest：
