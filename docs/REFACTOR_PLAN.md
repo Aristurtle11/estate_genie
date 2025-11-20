@@ -161,6 +161,17 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 不允许的模式：裸露密钥/Token、将 Key 硬编码进源码/测试、在内容脚本中直接调用后台敏感接口、长相对路径代替别名。
 - 文档同步：新增/修改 lint 或 tsconfig 规则时，需更新本节，避免规则漂移。
 
+## 发布与版本管理（新增）
+
+- 版本号：采用语义化版本（MAJOR.MINOR.PATCH）；功能改动递增 MINOR，修复递增 PATCH。
+- 发布前检查（必须通过）：`npm run lint && npm run test && npm run build`，并在目标站点手动验收一次完整流程（提取→翻译/标题→上传→排版→草稿）。
+- 打包/分发：
+  - 内测/开发：使用 `dist/` 目录，`chrome://extensions` 选择“加载已解压的扩展”。
+  - 若提交商店：将 `dist/` 压缩为 zip 上传，确保 manifest 与 dist 文件名一致。
+- 标记与记录：
+  - 发布时创建 git tag（如 `v1.2.0`），更新 CHANGELOG（主要变更、已知问题）。
+  - 若草稿/标题行为有变更，在发布日志中注明，便于用户知晓。
+
 ## 运行与调试指引（新增）
 
 本节旨在提供“照抄即跑”的步骤和常见问题排查。
