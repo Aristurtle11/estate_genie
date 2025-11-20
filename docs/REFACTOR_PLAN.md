@@ -161,6 +161,46 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 不允许的模式：裸露密钥/Token、将 Key 硬编码进源码/测试、在内容脚本中直接调用后台敏感接口、长相对路径代替别名。
 - 文档同步：新增/修改 lint 或 tsconfig 规则时，需更新本节，避免规则漂移。
 
+## 运行与调试指引（新增）
+
+本节旨在提供“照抄即跑”的步骤和常见问题排查。
+
+### 安装
+```bash
+cd chrome_extension_refact
+npm install
+```
+
+### 构建
+```bash
+npm run build
+```
+输出在 `dist/`，包含 `background.js`、`content.js`、`popup/index.html`、`options/index.html`，以及 `asset/*`。
+
+### 测试
+```bash
+npm run test
+```
+如需单测覆盖率，可后续添加 `npm run test -- --coverage`。
+
+### 加载扩展
+1. 打开 `chrome://extensions`，开启“开发者模式”。
+2. 点击“加载已解压的扩展程序”，选择 `chrome_extension_refact/dist`。
+3. 验证 popup/options 能正常打开，后台 service worker 无报错。
+
+### 调试技巧
+- **后台 Service Worker 日志**：`chrome://extensions` → 该扩展 → “Service Worker” 链接，打开 DevTools。
+- **内容脚本调试**：在目标页面（realtor.com/news 或 advice）打开 DevTools Sources，找到 `content.js`。
+- **消息流检查**：使用 DevTools Console 观察 `wash-articles/*` 消息；确保 MessageType 与文档一致。
+- **网络与权限**：若图片抓取 CORS 失败，检查 `wash-articles/capture-image` 是否从内容脚本兜底；若 404，检查 `dist/asset/*` 是否存在并在 Manifest 的 `web_accessible_resources` 中。
+- **Token 问题**：Access Token 失效时应自动刷新；若多次失败，检查 AppID/AppSecret 配置和网络可达性。
+
+### 常见故障排查
+- **资产 404**：确认 `public/asset/*` 是否存在并重新构建；查看 dist 路径是否为 `dist/asset/...`。
+- **Popup 无内容**：检查 `wash-articles/content` 是否发送成功；在背景页查看 store 是否有 `sourceUrl/items`。
+- **翻译/标题失败**：确认 Gemini API Key 已配置，且未被日志输出遮罩截断；查看响应错误信息。
+- **导出失败**：确认 `downloads` 权限在 Manifest 中；检查浏览器下载设置是否阻止。
+
 ## 路径别名与 tsconfig 约定（新增）
 
 统一启用别名，避免深层 `../../`：
