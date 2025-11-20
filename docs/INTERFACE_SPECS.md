@@ -173,10 +173,11 @@ export interface IWeChatService {
 - 使用稳定版 token 接口 `cgi-bin/stable_token`（见 `wechat_official_token_fetch.md`）。
 - 存储：`wechatAccessToken`、`wechatTokenExpiresAt`。
 - 刷新策略：
-  - 缓存命中且未过期直接复用；
-  - 检测到错误码 40001/40014/42001/42002/42003 视为 token 失效，触发强制刷新；
-  - 使用单例 Promise 去重，避免重复刷新；
-  - 支持 `force_refresh` 来自 UI。
+  - **首次运行自动获取**：启动或检测到无 token 时立即请求 stable_token 并写入存储。
+  - **有效期内不重复获取**：命中缓存且未过期直接复用。
+  - **失效重试**：错误码 40001/40014/42001/42002/42003 视为失效，先刷新再重试调用。
+  - **并发去重**：使用单例 Promise，避免同时多次刷新。
+  - **手动刷新**：UI 可通过 `force_refresh` 触发强制刷新。
 - 错误传播：将 `errcode/errmsg` 透传至调用层与 UI。
 
 ### 1.3. Formatter Service
