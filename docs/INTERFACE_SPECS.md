@@ -7,6 +7,64 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 > *   **Gemini API**: `chrome_extension_refact/docs/gemini_api/gemini_api_usage.md` (请查阅“多轮对话 (Chat)”和“Streaming responses”部分，以及 `GenerationConfig` 的详细说明，这对于 `ITranslatorService` 的实现至关重要。)
 > *   **微信公众号 API**: `chrome_extension_refact/docs/wechat_official/` (请参考此目录下所有相关文档，特别是 `wechat_official_image-text_upload.md` 和 `wechat_official_permanent_pic_upload.md` 对图片上传接口的区分，以及 `wechat_official_draft_add.md` 中草稿创建的详细请求体结构。)
 
+## 0. 消息与 IPC 协议总览
+
+消息通道按上下文划分：
+- `chrome.runtime.sendMessage`：点对点请求/响应。
+- `chrome.runtime.onConnect` + Port（名称 `wash-articles`）：后台主动广播最新状态。
+- 特殊：后台 → 内容脚本的兜底图片抓取（`wash-articles/capture-image`）。
+
+所有消息都应在 TS 中建模到 `src/types/messages.ts`，并由控制器层统一分发和校验。
+
+### 0.1 消息类型（现有 JS 行为对齐）
+
+**内容脚本 → 后台**
+- `wash-articles/content`  
+  - payload: `{ sourceUrl: string; items: ArticleItem[]; capturedAt: string; title?: string }`  
+  - 作用：提交提取的正文与图片。
+
+- `wash-articles/capture-image` *（由后台调用，内容脚本响应）*  
+  - payload: `{ url: string }`  
+  - response: `{ ok: boolean; dataUrl?: string; mimeType?: string; sizeBytes?: number; error?: string }`
+
+- `wash-articles/run-extraction` *（后台→内容脚本触发重新提取）*  
+  - response 与 `content` 相同 `{ ok: true, sourceUrl, capturedAt, title }` 或 `{ ok: false, error }`
+
+**后台 → 内容脚本**
+- `wash-articles/capture-image`（见上）
+- `wash-articles/run-extraction`（见上）
+
+**Popup / Options / 其他前端视图 → 后台**
+- `wash-articles/get-content` → `{ payload: WorkflowContext | null }`
+- `wash-articles/get-images` → `{ sourceUrl: string }` ⇒ `{ images: ImageAsset[]; error?: string }`
+- `wash-articles/get-settings` → `{ settings: SanitizedSettings }`
+- `wash-articles/wechat-refresh-token` → `{ payload?: { forceRefresh?: boolean } }` ⇒ `{ ok: boolean; accessToken?: string; expiresAt?: string; error?: string; errorCode?: number }`
+- `wash-articles/get-history` → `{ history: HistoryEntry[] }`
+- `wash-articles/clear-history` → `{ ok: true }`
+- `wash-articles/download-formatted` → `{ payload: { sourceUrl: string; format: "markdown" | "html" } }` ⇒ `{ ok: boolean; error?: string }`
+- `wash-articles/export-entry` → `{ payload: { sourceUrl: string; format?: "json" | "markdown" } }` ⇒ `{ ok: boolean; error?: string }`
+- `wash-articles/open-popup` → `{ payload: WorkflowContext }`（用于在当前 tab 打开 popup，并同步缓存）
+- `wash-articles/request-state`（Port 信道内）→ 后台立即通过 Port 推送最新状态。
+
+**后台 → Popup/Options（Port 广播或 sendMessage）**
+- `wash-articles/content-updated` → `{ payload: WorkflowContext }`
+- `wash-articles/history-updated` → `{ history: HistoryEntry[] }`
+- `wash-articles/settings-updated` → `{ settings: SanitizedSettings }`
+- `wash-articles/images-cached` → `{ payload: { sourceUrl: string; images: ImageAsset[] } }`
+- `wash-articles/translation-updated` → `{ payload: { sourceUrl: string; translation; titleTask; formatted; workflow; wechatDraft; wechatUploads } }`
+- `wash-articles/formatted-updated` → `{ payload: { sourceUrl: string; formatted } }`
+
+### 0.2 错误与兼容性
+- 所有响应允许 `{ error?: string }`；错误码对齐 WeChat `errcode` 或 HTTP status。
+- Port 广播不要求 ack，但控制器需捕获 `chrome.runtime.lastError` 并降噪 “Receiving end does not exist”。
+- 消息体必须可序列化；Map/Set 在传输前需转为数组/对象。
+
+### 0.3 序列化的模型引用
+- `ArticleItem` / `ImageAsset` / `WorkflowContext` / `HistoryEntry` / `SanitizedSettings` 均引用 `DATA_MODELS.md` 的定义。
+- `SanitizedSettings`：`wechatHasCredentials`、`wechatConfigured`、`wechatMaskedToken`、`wechatTokenExpiresAt`、`wechatUpdatedAt`、`wechatDefaultAuthor`、`wechatOriginUrl`、`geminiConfigured`、`geminiUpdatedAt`。
+
+---
+
 ## 1. Service Layer Interfaces
 
 These interfaces define the "Business Logic" contracts. Implementations will reside in `src/background/services/`.
