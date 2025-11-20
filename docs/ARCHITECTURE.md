@@ -165,3 +165,32 @@ src/
 - **Markdown 输出**：JS 版本中 `markdown` 返回为 `null`（formatter.js），仅 HTML 用于公众号草稿。若需要 Markdown 预览/导出，可在重构时实现 `renderMarkdown`。
 - **赞助/名片与排版交互**：赞助图仅添加 spacer；名片图在正文末尾生成独立卡片，正文中不重复渲染该图片的常规图块。
 - **多语言与国际化**：当前文案与样式面向中文公众号；若后续需多语言，建议将文案、字号、字体等放入配置。
+
+## 10. 工作流状态机的重试与标题再生成策略（新增）
+
+- **状态机回顾**：IDLE → EXTRACTING → PREPARING → UPLOADING → FORMATTING → PUBLISHING → COMPLETED；任何一步失败进入 ERROR。
+
+- **失败重试规则**（唯一策略）：
+  - 默认重试从**失败的当前阶段**重入，不重跑已成功的阶段，除非明确说明。
+  - PREPARING 失败：可重试翻译/标题生成；已下载的图片缓存保留；状态回到 PREPARING。
+  - UPLOADING 失败：允许重试上传；已成功上传的图片保持（mediaId/remoteUrl 不清空）。
+  - FORMATTING 失败：可重试排版；已上传图片与翻译结果保留。
+  - PUBLISHING 失败：可重新调用草稿创建；已格式化内容、图片上传结果保留；若 AccessToken 刷新后重试失败，再提示用户检查配置。
+  - 全局不可恢复错误（例如缺少凭据）：直接提示用户配置，等待用户修正后再点“重试”。
+
+- **标题重新生成（Regenerate Title）**：
+  - 允许在 PREPARING、UPLOADING、FORMATTING、PUBLISHING、COMPLETED 状态触发，**不改变当前工作流状态**。
+  - 使用 `titleSession.history` 继续多轮对话；若历史为空则重建会话（基于原文样本）。
+  - 仅更新 `titleTask.text` 与 `titleSession.history`，不触发重新翻译/上传/排版。
+  - 若已存在草稿 `wechatDraft.media_id`，在标题更新后自动同步草稿标题：  
+    - 优先调用官方 `draft` 更新接口（若可用）；  
+    - 若官方无更新接口或失败，则重新创建草稿（沿用已上传的图片与排版），生成新的 `media_id` 并在状态中标记旧草稿为 superseded（或记录旧 `media_id` 供用户手动删除）。
+
+- **草稿与重试的处理**：
+  - 当 PUBLISHING 成功得到 `media_id`，若后续标题再生需要同步草稿，遵循上述“自动同步草稿标题”策略。  
+  - 若因接口限制无法更新草稿，回退为重新创建新草稿并提示用户旧草稿已被替换（如支持删除可自动清理旧草稿）。
+
+- **测试要点**：
+  - 各阶段失败后重试应保持先前成功的数据（图片上传结果、翻译文本等）。
+  - Regenerate Title 不应触发图片重新上传或草稿重建，除非用户再次点击发布。
+  - Token 失效错误应先刷新 token 再重试上传/发布，失败时返回明确错误码。
