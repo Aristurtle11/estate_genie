@@ -1,0 +1,40 @@
+# ---- Node & package managers
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Build outputs
+dist/
+build/
+coverage/
+.nyc_output/
+.vite/
+
+# ---- Chrome Extension artifacts (unzipped packs)
+*.crx
+*.pem
+*.zip
+
+# ---- Editor & OS cruft
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ---- Env / secrets
+.env
+.env.local
+.env.*.local
+
+# ---- Logs & dumps
+*.log
+*.tmp
+*.bak
+*.orig
+
+# ---- Test snapshots (opt-in later if needed)
+__snapshots__/

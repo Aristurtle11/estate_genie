@@ -1,0 +1,30 @@
+{
+  "name": "chrome_extension_refact",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aristurtle11/wash_articles_chrome.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Aristurtle11/wash_articles_chrome/issues"
+  },
+  "homepage": "https://github.com/Aristurtle11/wash_articles_chrome#readme",
+  "devDependencies": {
+    "@types/chrome": "^0.1.30",
+    "jsdom": "^27.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.10"
+  }
+}
