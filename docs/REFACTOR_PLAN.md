@@ -78,3 +78,32 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 2.  Run full build (`npm run build`).
 3.  Load into Chrome `chrome://extensions` -> "Load Unpacked".
 4.  Verify functionality on target sites.
+
+## 下载与权限要求（新增）
+
+- Manifest 必须保留：
+  - `downloads` 权限（用于导出 HTML/Markdown/JSON）。
+  - `storage`、`scripting`、`activeTab`、`tabs`（与现有功能保持一致）。
+- 静态资源必须打包并可通过 `chrome.runtime.getURL` 访问：
+  - `asset/long.png`、`asset/squre.png`（赞助/名片图）
+  - `asset/translate_prompts.txt`（翻译提示词）
+- 多入口构建后，输出文件名需与 manifest 对齐（`background.service_worker`、`content_scripts[*].js`、`action.default_popup`、`options_page`）。
+
+## 构建配置修正（新增）
+
+- 修正 `vit.config.ts`：将 `defibeConfig` 更正为 `defineConfig`，并更新入口列表以匹配重构目录（background/index.ts、content/index.ts、popup/index.html、options/index.html 等）。
+- 确保 Rollup 输出使用稳定命名：`entryFileNames: "[name].js"`，以便 manifest 静态引用。
+- 可选：为资源复制配置（publicDir 或 Rollup copy 插件）确保 asset 文件被拷贝。
+
+## 测试迁移计划（新增）
+
+- 迁移现有 JS 测试到 TS/Vitest：
+  - `formatter.test`（HTML/Markdown 渲染）
+  - `wechat_service.test`（上传/草稿创建/错误码）
+  - `storage.test`、`settings.test`
+- 新增覆盖：
+  - 控制器消息分发与 payload 校验。
+  - WorkflowManager 状态机：成功流、失败流、标题重新生成。
+  - TranslatorService：配置覆写、缺少 API Key 错误、finishReason 处理。
+  - WeChatService：封面 vs 正文上传策略、token 失效重试（含 stable_token）。
+  - Extractor：jsdom 驱动的 DOM 解析，用 mock HTML 覆盖不同结构。
