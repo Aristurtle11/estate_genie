@@ -65,6 +65,22 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 
 ---
 
+## 控制器注册表与消息枚举（新增）
+
+统一在 `src/types/messages.ts` 定义：
+- `export enum MessageType { ... }` 或字符串字面量联合，覆盖上文 0.1 所有消息类型。
+- `export interface MessageMap { [MessageType.X]: { request: PayloadType; response: ResponseType } }`
+- `export type AnyMessage = { type: MessageType; payload?: unknown };`
+
+在后台控制器层：
+- 建立 `handlers: Record<MessageType, (payload, ctx) => Promise<Response>>`，集中注册；未知 type 直接返回错误。
+- 对每个 handler 入口做 payload 校验（可用 zod 或自定义守卫）并在文档中对齐 0.1 列出的结构。
+- Port 广播消息也复用 MessageType（如 `TRANSLATION_UPDATED`），保持字符串一致。
+
+约束：
+- 新增/修改消息时，必须同步更新 `MessageType`、`MessageMap`、控制器注册表，以及本文件 0.1 列表。
+- 单元测试应基于注册表覆盖：合法/非法 payload、未注册 type、错误传播。
+
 ## 1. Service Layer Interfaces
 
 These interfaces define the "Business Logic" contracts. Implementations will reside in `src/background/services/`.
