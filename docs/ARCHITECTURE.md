@@ -119,3 +119,20 @@ src/
 4.  **Build Services**: Port `Translator` and `WeChat` services.
 5.  **Build Controllers**: Implement message routing.
 6.  **Connect Entry Points**: Wire everything up in `background/index.ts`.
+
+## 7. 图片缓存与抓取策略（新增）
+
+目标：兼容现有行为并在 TS 重构中保持一致。
+
+- **缓存位置与作用域**：使用内存 Map，key 为 `sourceUrl`，值为 `ImageAsset[]`（见 DATA_MODELS）。限制作用域在服务工作线程生命周期内，无落盘。
+- **写入时机**：收到内容后立即调用 `saveImages(sourceUrl, mergedImages)`；上传成功后合并并再次写入。
+- **读取**：`loadImages(sourceUrl)`；若无缓存返回空数组。
+- **清理**：标签关闭时 `clearImages(sourceUrl)`；历史清理不影响缓存（除非对应 tab 清理）。
+- **去重与排序**：按 `image.url` 去重；排序规则基于 `sequence`，若无则保持原 index，作为上传与占位匹配依据。
+- **抓取流程**：
+  - 直接 `fetch` 图片为 ArrayBuffer → DataURL 缓存（带 `mimeType`、`size`）。
+  - 若 CORS/网络失败且有 tabId，后台向内容脚本发送 `wash-articles/capture-image`，由页面内 `canvas` 绘制生成 dataUrl 兜底。
+  - 赞助图与名片图：通过 `ensureSponsorDataUrl` / `ensureProfileCardDataUrl` 预读资源并缓存，以 dataUrl 直接写入缓存，不走网络抓取。
+- **迁移占位**：保留 `migrateImageCacheIfNeeded` 占位实现，未来可扩展为 IndexedDB/持久化；当前为 no-op。
+- **错误处理**：抓取失败的图片仍写入缓存并带上 `error` 字段，保证序号连续，上传阶段可感知并决定跳过/报错。
+- **与上传策略的衔接**：缓存项需带 `uploadStrategy`（permanent/buffer），上传时按策略选择 WeChat 接口；未指定则默认正文图 buffer，封面候选在业务层决定。
