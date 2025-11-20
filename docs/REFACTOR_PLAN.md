@@ -147,6 +147,20 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 发布前检查：
   - 确认 `.env*` 未进入仓库；`public/` 下无敏感文件；`dist` 不包含任何密钥文本。
 
+## 代码质量基线（新增）
+
+- TypeScript 严格度：`strict: true`，开启 `noImplicitAny`、`noImplicitThis`、`strictNullChecks`、`noUnusedLocals`、`noUnusedParameters`、`noFallthroughCasesInSwitch`。
+- Lint：使用 ESLint + `@typescript-eslint`，规则至少包含：
+  - 禁用 `any`（或要求有注释豁免）
+  - 禁止未使用变量（允许 `_` 前缀例外）
+  - 禁止 console.log 留在产物（warn/error 级别）
+  - import 顺序/重复检测
+- 格式化：Prettier 统一代码风格（2 空格/末尾分号可按团队约定）；Lint 与 Prettier 通过 eslint-config-prettier 协调。
+- 提交前必跑脚本：`npm run lint && npm run test && npm run build`（至少 lint+test；前期可将 build 设为可选，但发布前必须通过）。
+- 测试要求：关键业务/状态机/服务接口必须有单测；暂不强制覆盖率阈值，待用例补齐后设定（如行覆盖率 70% 以上）。
+- 不允许的模式：裸露密钥/Token、将 Key 硬编码进源码/测试、在内容脚本中直接调用后台敏感接口、长相对路径代替别名。
+- 文档同步：新增/修改 lint 或 tsconfig 规则时，需更新本节，避免规则漂移。
+
 ## 路径别名与 tsconfig 约定（新增）
 
 统一启用别名，避免深层 `../../`：
