@@ -129,6 +129,24 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 检查 `dist/background.js`、`dist/content.js` 等入口文件存在且与 Manifest 路径匹配。
 - 任何资源 404 时，首先检查 `public/asset` 是否齐全，其次确认 Vite 输出目录中路径是否为 `dist/asset/...`。
 
+## 安全与密钥管理（新增）
+
+- 存储策略：
+  - Gemini API Key、WeChat AppID/AppSecret、Access Token 仅存 `chrome.storage.sync`。
+  - UI 显示时遮罩（只露后 4 位），严禁在日志/错误中打印完整值。
+  - Access Token 刷新结果同样遮罩，不写入任何代码文件。
+- 访问范围：
+  - 只有后台 Service Worker 和 Options/Popup 读取/写入设置；内容脚本不可访问密钥。
+  - IPC 消息返回的设置使用 SanitizedSettings（已遮罩）。
+- 构建与源代码：
+  - 禁止把 Key/Secret/Token 写进源码、测试用例或 `.env` 被打包进 dist。
+  - CI/测试使用 mock/占位符；提交前检查 diff 中无敏感值。
+- 日志与错误：
+  - 记录错误时仅带错误码/状态，不输出 token/key。
+  - 如需调试敏感信息，限本地临时日志，提交前移除。
+- 发布前检查：
+  - 确认 `.env*` 未进入仓库；`public/` 下无敏感文件；`dist` 不包含任何密钥文本。
+
 ## 路径别名与 tsconfig 约定（新增）
 
 统一启用别名，避免深层 `../../`：
