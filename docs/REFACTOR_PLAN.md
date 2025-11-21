@@ -178,6 +178,14 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 
 本节旨在提供“照抄即跑”的步骤和常见问题排查。
 
+### 工具版本与脚本（新增）
+- Node 版本：推荐 Node 20.x（系统安装或 nvm 均可；如未用 nvm，请确保本机 Node 版本≥20）。
+- package.json 标准脚本（请统一使用）：
+  - `npm run lint`：运行 ESLint（依赖 @typescript-eslint + eslint-config-prettier）
+  - `npm run test`：运行 Vitest 单元测试
+  - `npm run build`：Vite 多入口构建产物到 dist
+  - 可选：`npm run typecheck`（tsc --noEmit）、`npm run format`（Prettier）
+
 ### 安装
 ```bash
 cd chrome_extension_refact
