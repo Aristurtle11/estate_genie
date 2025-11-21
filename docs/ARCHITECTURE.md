@@ -25,7 +25,7 @@ graph TD
         
         Controller -->|Orchestrates| Service
         Service -->|Reads/Writes| Repo
-        Service -->|Calls| ExternalAPIs[External APIs (WeChat/Gemini)]
+        Service -->|Calls| ExternalAPIs[External APIs: WeChat + Gemini]
     end
 
     subgraph "UI Context"
