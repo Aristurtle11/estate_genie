@@ -129,6 +129,7 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 运行 `npm run build` 后，确认 `dist/asset/long.png`、`dist/asset/squre.png`、`dist/asset/translate_prompts.txt` 均存在。
 - 检查 `dist/background.js`、`dist/content.js` 等入口文件存在且与 Manifest 路径匹配。
 - 任何资源 404 时，首先检查 `public/asset` 是否齐全，其次确认 Vite 输出目录中路径是否为 `dist/asset/...`。
+ - 已执行：`asset/` 目录已复制到 `public/asset/`。后续新增静态文件请放到该目录。
 
 ## 安全与密钥管理（新增）
 
