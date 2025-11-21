@@ -171,6 +171,16 @@ export interface IWeChatService {
   createDraft(
     payload: WeChatDraftPayload
   ): Promise<{ mediaId: string }>;
+
+  /**
+   * Updates an existing draft (draft_update), e.g., when regenerating title.
+   * `index` defaults to 0 for single-article drafts.
+   */
+  updateDraftTitle(
+    mediaId: string,
+    index: number,
+    article: Pick<WeChatArticlePayload, "title" | "digest" | "content" | "thumb_media_id" | "content_source_url" | "need_open_comment" | "only_fans_can_comment">
+  ): Promise<void>;
 }
 ```
 

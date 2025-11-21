@@ -182,13 +182,10 @@ src/
   - 允许在 PREPARING、UPLOADING、FORMATTING、PUBLISHING、COMPLETED 状态触发，**不改变当前工作流状态**。
   - 使用 `titleSession.history` 继续多轮对话；若历史为空则重建会话（基于原文样本）。
   - 仅更新 `titleTask.text` 与 `titleSession.history`，不触发重新翻译/上传/排版。
-  - 若已存在草稿 `wechatDraft.media_id`，在标题更新后自动同步草稿标题：  
-    - 优先调用官方 `draft` 更新接口（若可用）；  
-    - 若官方无更新接口或失败，则重新创建草稿（沿用已上传的图片与排版），生成新的 `media_id` 并在状态中标记旧草稿为 superseded（或记录旧 `media_id` 供用户手动删除）。
+  - 若已存在草稿 `wechatDraft.media_id`，标题更新后调用 `draft_update`（index=0）同步草稿标题，沿用原 content/cover；如更新失败则回退为重建草稿并标记旧 `media_id`。
 
 - **草稿与重试的处理**：
-  - 当 PUBLISHING 成功得到 `media_id`，若后续标题再生需要同步草稿，遵循上述“自动同步草稿标题”策略。  
-  - 若因接口限制无法更新草稿，回退为重新创建新草稿并提示用户旧草稿已被替换（如支持删除可自动清理旧草稿）。
+  - 当 PUBLISHING 成功得到 `media_id`，后续标题再生优先走 `draft_update`；若失败则重建草稿并提示用户旧草稿已被替换（如支持删除可自动清理旧草稿）。
 
 - **测试要点**：
   - 各阶段失败后重试应保持先前成功的数据（图片上传结果、翻译文本等）。
