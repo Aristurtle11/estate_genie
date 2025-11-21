@@ -173,6 +173,7 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 标记与记录：
   - 发布时创建 git tag（如 `v1.2.0`），更新 CHANGELOG（主要变更、已知问题）。
   - 若草稿/标题行为有变更，在发布日志中注明，便于用户知晓。
+ - 版本同步：发布前确保 `manifest.json` 的 `version` 与 `package.json` 的 `version` 一致；tag 名与两处版本对齐。
 
 ## 运行与调试指引（新增）
 
