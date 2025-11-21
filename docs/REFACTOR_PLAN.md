@@ -116,6 +116,7 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 修正 `vit.config.ts`：将 `defibeConfig` 更正为 `defineConfig`，并更新入口列表以匹配重构目录（background/index.ts、content/index.ts、popup/index.html、options/index.html 等）。
 - 确保 Rollup 输出使用稳定命名：`entryFileNames: "[name].js"`，以便 manifest 静态引用。
 - 可选：为资源复制配置（publicDir 或 Rollup copy 插件）确保 asset 文件被拷贝。
+- **已执行**：`vite.config.ts` 已重命名并配置 alias（@/@shared/@types）、`publicDir: "public"`，多入口与上表一致。新增入口时务必同步更新此文件。
 
 ## 构建与静态资源拷贝流程（新增）
 
