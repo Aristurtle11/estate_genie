@@ -81,6 +81,21 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 - 新增/修改消息时，必须同步更新 `MessageType`、`MessageMap`、控制器注册表，以及本文件 0.1 列表。
 - 单元测试应基于注册表覆盖：合法/非法 payload、未注册 type、错误传播。
 
+### 旧字符串 → 枚举值映射（迁移指南）
+- Content 推送：`"wash-articles/content"` → `MessageType.ContentCaptured`
+- 获取缓存内容：`"wash-articles/get-content"` → `MessageType.GetContent`
+- 请求图片缓存：`"wash-articles/get-images"` → `MessageType.GetImages`
+- 获取/清空历史：`"wash-articles/get-history"` → `MessageType.GetHistory`；`"wash-articles/clear-history"` → `MessageType.ClearHistory`
+- 导出/下载：`"wash-articles/export-entry"` → `MessageType.ExportEntry`；`"wash-articles/download-formatted"` → `MessageType.DownloadFormatted`
+- 设置相关：`"wash-articles/get-settings"` → `MessageType.GetSettings`；`"wash-articles/settings-updated"` → `MessageType.SettingsUpdated`
+- Token 刷新：`"wash-articles/wechat-refresh-token"` → `MessageType.RefreshWeChatToken`
+- 状态同步广播：`"wash-articles/content-updated"` → `MessageType.ContentUpdated`；`"wash-articles/translation-updated"` → `MessageType.TranslationUpdated`；`"wash-articles/formatted-updated"` → `MessageType.FormattedUpdated`；`"wash-articles/images-cached"` → `MessageType.ImagesCached`；`"wash-articles/history-updated"` → `MessageType.HistoryUpdated`
+- 内容脚本指令：`"wash-articles/run-extraction"` → `MessageType.RunExtraction`；`"wash-articles/capture-image"` → `MessageType.CaptureImage`
+
+迁移策略：
+- 第一阶段：定义枚举值沿用旧字符串（低风险）；所有发送/接收端改用枚举引用。
+- 如需更名，先在枚举中保留旧字符串值，完成全局替换后再考虑新命名，确保双方一致。
+
 ## 1. Service Layer Interfaces
 
 These interfaces define the "Business Logic" contracts. Implementations will reside in `src/background/services/`.
