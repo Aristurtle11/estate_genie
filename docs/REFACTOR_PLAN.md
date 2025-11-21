@@ -173,7 +173,7 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 - 标记与记录：
   - 发布时创建 git tag（如 `v1.2.0`），更新 CHANGELOG（主要变更、已知问题）。
   - 若草稿/标题行为有变更，在发布日志中注明，便于用户知晓。
- - 版本同步：发布前确保 `manifest.json` 的 `version` 与 `package.json` 的 `version` 一致；tag 名与两处版本对齐。
+- 版本同步：发布前确保 `manifest.json` 的 `version` 与 `package.json` 的 `version` 一致；tag 名与两处版本对齐。
 
 ## 运行与调试指引（新增）
 
@@ -222,6 +222,13 @@ npm run test
 - **Popup 无内容**：检查 `wash-articles/content` 是否发送成功；在背景页查看 store 是否有 `sourceUrl/items`。
 - **翻译/标题失败**：确认 Gemini API Key 已配置，且未被日志输出遮罩截断；查看响应错误信息。
 - **导出失败**：确认 `downloads` 权限在 Manifest 中；检查浏览器下载设置是否阻止。
+
+### 域名/权限扩展指引（新增）
+- 如需支持新站点，请同步修改：
+  - `manifest.json` 的 `content_scripts.matches`
+  - `manifest.json` 的 `host_permissions`
+  - 代码中的白名单/前缀（如内容脚本里的 `allowedPrefixes`）
+- 更新后重新构建，并在新站点验证内容脚本注入、抓取、图片下载是否正常。
 
 ## 路径别名与 tsconfig 约定（新增）
 

@@ -195,3 +195,25 @@ src/
 - **持久性边界提醒**：
   - 工作流状态存于 Service Worker 内存，不持久化；浏览器/Service Worker 重启后需重新执行“提取→翻译→上传→排版→发布”全链路。
   - 重试/再生成规则仅在同一会话内有效，重启后不复用先前状态或已上传记录（除非未来实现持久化）。
+
+## 11. 站点适配指引（新增）
+
+目标：新增站点时不影响既有站点，并避免散乱的选择器。
+
+- 目录规划：
+  - `src/content/adapters/`：每个域名/站点一个适配器文件（例如 `realtor.com.ts`）。
+  - `src/content/adapters/index.ts`：导出域名 → 适配器映射与通用 fallback 逻辑。
+  - 适配器接口：`extract(document: Document, url: string): ArticleItem[]`.
+- 注册机制：
+  - 在映射里使用 hostname 匹配（例如 `realtor.com`），可支持子域名。
+  - 内容脚本入口 `content/index.ts` 根据当前域名选择适配器；若无匹配则走通用提取或提示“未支持”。
+- 新站点接入步骤：
+  1) 收集至少 1~2 个该站点文章页面 HTML 样本（可离线存入 `tests/fixtures/<site>.html`）。
+  2) jsdom 单测：在 `src/content/__tests__` 为新适配器写用例，确保能提取 Heading/Paragraph/Image 序列。
+  3) 实现适配器：优先解析结构化数据（JSON-LD、Next 数据包等），其次 DOM 选择器；保持输出 ArticleItem 规范。
+  4) 将适配器注册到映射；如需特定允许前缀/路径，写在映射表或配置中。
+  5) 验证：运行 `npm run test`（jsdom），再在真实页面手动验证抓取、图片缓存与后续流水线。
+- 公共处理与序号：
+  - 适配器只需返回原始 items；赞助图/名片注入、序号重排在公共管道执行，无需各站点重复实现。
+- 通用 fallback：
+  - 若无专用适配器，尝试常见文章容器选择器；失败时提示“不支持该站点”，避免静默错误。
