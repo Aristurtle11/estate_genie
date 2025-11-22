@@ -122,7 +122,44 @@ export type AnyMessage = {
   payload?: unknown;
 };
 
-// ---------- Placeholder payload guards ----------
-// For later: implement zod or custom guards. Signatures kept for caller use.
+// ---------- Lightweight runtime guards (can be replaced with zod later) ----------
 export type MessagePayload<T extends MessageType> = MessageMap[T]['request'];
 export type MessageResponse<T extends MessageType> = MessageMap[T]['response'];
+
+type Validator = (payload: unknown) => boolean;
+
+const hasKeys =
+  (keys: string[]): Validator =>
+  (value: unknown) =>
+    typeof value === 'object' &&
+    value !== null &&
+    keys.every((k) => Object.prototype.hasOwnProperty.call(value, k));
+
+const validators: Partial<Record<MessageType, Validator>> = {
+  [MessageType.ContentCaptured]: (p) =>
+    typeof p === 'object' &&
+    p !== null &&
+    typeof (p as any).sourceUrl === 'string' &&
+    Array.isArray((p as any).items) &&
+    typeof (p as any).capturedAt === 'string',
+  [MessageType.CaptureImage]: hasKeys(['url']),
+  [MessageType.GetImages]: hasKeys(['sourceUrl']),
+  [MessageType.DownloadFormatted]: (p) =>
+    typeof p === 'object' &&
+    p !== null &&
+    typeof (p as any).sourceUrl === 'string' &&
+    ((p as any).format === 'markdown' || (p as any).format === 'html'),
+  [MessageType.ExportEntry]: (p) =>
+    typeof p === 'object' &&
+    p !== null &&
+    typeof (p as any).sourceUrl === 'string',
+};
+
+export function validateMessage(msg: AnyMessage): { ok: true } | { ok: false; error: string } {
+  if (!Object.values(MessageType).includes(msg.type)) {
+    return { ok: false, error: 'unknown message type' };
+  }
+  const validator = validators[msg.type];
+  if (!validator) return { ok: true };
+  return validator(msg.payload) ? { ok: true } : { ok: false, error: 'invalid payload' };
+}
