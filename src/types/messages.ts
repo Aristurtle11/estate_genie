@@ -1,0 +1,128 @@
+// Message protocol definitions for wash-articles extension.
+// Strings follow existing JS message names to maintain compatibility.
+
+import { HistoryEntry, ImageAsset, WorkflowContext } from './models';
+
+export enum MessageType {
+  ContentCaptured = 'wash-articles/content',
+  CaptureImage = 'wash-articles/capture-image',
+  RunExtraction = 'wash-articles/run-extraction',
+  GetContent = 'wash-articles/get-content',
+  GetImages = 'wash-articles/get-images',
+  GetSettings = 'wash-articles/get-settings',
+  RefreshWeChatToken = 'wash-articles/wechat-refresh-token',
+  GetHistory = 'wash-articles/get-history',
+  ClearHistory = 'wash-articles/clear-history',
+  DownloadFormatted = 'wash-articles/download-formatted',
+  ExportEntry = 'wash-articles/export-entry',
+  OpenPopup = 'wash-articles/open-popup',
+  RequestState = 'wash-articles/request-state',
+  ContentUpdated = 'wash-articles/content-updated',
+  HistoryUpdated = 'wash-articles/history-updated',
+  SettingsUpdated = 'wash-articles/settings-updated',
+  ImagesCached = 'wash-articles/images-cached',
+  TranslationUpdated = 'wash-articles/translation-updated',
+  FormattedUpdated = 'wash-articles/formatted-updated',
+}
+
+// Request/response contracts per message type.
+export interface MessageMap {
+  [MessageType.ContentCaptured]: {
+    request: { sourceUrl: string; items: WorkflowContext['items']; capturedAt: string; title?: string };
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.CaptureImage]: {
+    request: { url: string };
+    response: { ok: boolean; dataUrl?: string; mimeType?: string; sizeBytes?: number; error?: string };
+  };
+  [MessageType.RunExtraction]: {
+    request: undefined;
+    response:
+      | { ok: true; sourceUrl: string; capturedAt: string; title?: string }
+      | { ok: false; error: string };
+  };
+  [MessageType.GetContent]: {
+    request: undefined;
+    response: { payload: WorkflowContext | null };
+  };
+  [MessageType.GetImages]: {
+    request: { sourceUrl: string };
+    response: { images: ImageAsset[]; error?: string };
+  };
+  [MessageType.GetSettings]: {
+    request: undefined;
+    response: { settings: unknown }; // concrete SanitizedSettings resides in models
+  };
+  [MessageType.RefreshWeChatToken]: {
+    request: { forceRefresh?: boolean } | undefined;
+    response: { ok: boolean; accessToken?: string; expiresAt?: string; error?: string; errorCode?: number };
+  };
+  [MessageType.GetHistory]: {
+    request: undefined;
+    response: { history: HistoryEntry[] };
+  };
+  [MessageType.ClearHistory]: {
+    request: undefined;
+    response: { ok: true };
+  };
+  [MessageType.DownloadFormatted]: {
+    request: { sourceUrl: string; format: 'markdown' | 'html' };
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.ExportEntry]: {
+    request: { sourceUrl: string; format?: 'json' | 'markdown' };
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.OpenPopup]: {
+    request: WorkflowContext;
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.RequestState]: {
+    request: undefined;
+    response: void;
+  };
+  [MessageType.ContentUpdated]: {
+    request: { payload: WorkflowContext };
+    response: void;
+  };
+  [MessageType.HistoryUpdated]: {
+    request: { history: HistoryEntry[] };
+    response: void;
+  };
+  [MessageType.SettingsUpdated]: {
+    request: { settings: unknown };
+    response: void;
+  };
+  [MessageType.ImagesCached]: {
+    request: { payload: { sourceUrl: string; images: ImageAsset[] } };
+    response: void;
+  };
+  [MessageType.TranslationUpdated]: {
+    request: {
+      payload: {
+        sourceUrl: string;
+        translation?: WorkflowContext['translation'];
+        titleTask?: WorkflowContext['titleTask'];
+        formatted?: WorkflowContext['formatted'];
+        workflow?: WorkflowContext['workflow'];
+        wechatDraft?: WorkflowContext['wechatDraft'];
+        wechatUploads?: WorkflowContext['wechatUploads'];
+      };
+    };
+    response: void;
+  };
+  [MessageType.FormattedUpdated]: {
+    request: { payload: { sourceUrl: string; formatted: WorkflowContext['formatted'] } };
+    response: void;
+  };
+}
+
+export type AnyMessage = {
+  type: MessageType;
+  payload?: unknown;
+};
+
+// ---------- Placeholder payload guards ----------
+// For later: implement zod or custom guards. Signatures kept for caller use.
+export type MessagePayload<T extends MessageType> = MessageMap[T]['request'];
+export type MessageResponse<T extends MessageType> = MessageMap[T]['response'];
