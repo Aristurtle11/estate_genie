@@ -1,4 +1,4 @@
-# Wash Articles Extension (TypeScript Refactor)
+# EstateGenie (TypeScript Refactor)
 
 ## 快速开始（10 行内）
 ```bash

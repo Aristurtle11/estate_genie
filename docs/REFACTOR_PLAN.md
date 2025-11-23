@@ -1,4 +1,4 @@
-# Refactoring Plan: Wash Articles Extension (TypeScript)
+# Refactoring Plan: EstateGenie (TypeScript)
 
 This plan outlines the steps to refactor the existing Chrome extension into a modern TypeScript project.
 As a developer familiar with C and Linux Kernel, you can think of the architecture this way:
@@ -61,7 +61,7 @@ As a developer familiar with C and Linux Kernel, you can think of the architectu
 **Goal**: Orchestration.
 1.  **Service Worker** (`src/background/service_worker.ts`):
     *   Initialize listeners (Install, Message, Connect).
-    *   Implement the "Wash" pipeline: Extraction -> Translation -> Upload -> Format -> Publish.
+*   Implement the EstateGenie pipeline: Extraction -> Translation -> Upload -> Format -> Publish.
     *   Manage the `Workflow` state machine.
 
 ## Phase 7: User Interface (User Space)

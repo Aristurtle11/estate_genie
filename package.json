@@ -1,7 +1,7 @@
 {
-  "name": "chrome_extension_refact",
+  "name": "estategenie",
   "version": "1.0.0",
-  "description": "",
+  "description": "EstateGenie Chrome Extension (TypeScript refactor)",
   "type": "module",
   "main": "index.js",
   "directories": {

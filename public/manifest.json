@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Wash Articles Extension (Refactor TS)",
+  "name": "EstateGenie",
   "version": "1.0.0",
-  "description": "Extract, translate, and publish articles to WeChat Official Accounts.",
+  "description": "EstateGenie: extract, translate, and publish articles to WeChat Official Accounts.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

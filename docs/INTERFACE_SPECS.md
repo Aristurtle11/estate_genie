@@ -280,7 +280,7 @@ The `WorkflowManager` orchestrates the process. It is a State Machine.
 
 | State | Trigger | Action | Next State (Success) | Next State (Fail) |
 | :--- | :--- | :--- | :--- | :--- |
-| **IDLE** | User clicks "Wash" | Initialize Context | **EXTRACTING** | - |
+| **IDLE** | User clicks "Start" (EstateGenie) | Initialize Context | **EXTRACTING** | - |
 | **EXTRACTING** | Entry | Send Msg to Content Script | **PREPARING** | **ERROR** |
 | **PREPARING** | Entry | **Parallel**: 1. Translate Body 2. Gen Title | **UPLOADING** | **ERROR** |
 | **UPLOADING** | Entry | Upload Images (Cover -> Perm, Others -> Buf) | **FORMATTING** | **ERROR** |
