@@ -1,83 +1,47 @@
-# Refactoring Plan: EstateGenie (TypeScript)
+# Refactoring Guide: EstateGenie (TypeScript)
 
-This plan outlines the steps to refactor the existing Chrome extension into a modern TypeScript project.
-As a developer familiar with C and Linux Kernel, you can think of the architecture this way:
-*   **Interfaces (`src/types.ts`)**: Header files (`.h`). Defines data structures and contracts.
-*   **Content Script**: Device Driver. Interacts directly with the "hardware" (DOM).
-*   **Background Service**: Kernel Module / Daemon. Runs persistently (mostly), manages state, handles I/O (Network), and orchestrates tasks.
-*   **UI (Popup/Options)**: User Space Utilities. Interacts with the Daemon via IPC (Messaging).
+This document is a technical reference (架构/实现细节). 执行节奏与阶段请以中文计划 `docs/PROJECT_PLAN.zh.md` 为准；需要具体做法或规范时查阅本文件对应章节。
 
-## Phase 1: Environment & Toolchain Setup
-**Goal**: specialized build environment for TypeScript.
-1.  Initialize `package.json`.
-2.  Install dependencies:
-    *   `typescript`: The compiler.
-    *   `vite`: Build tool (bundler).
-    *   `vitest`: Testing framework.
-    *   `@types/chrome`: Chrome API type definitions.
-3.  Configure `tsconfig.json` (Strict typing).
-4.  Configure `vite.config.ts` for multi-entry build (Background, Content, Popup, Options).
+## Tooling & Build Setup
+- 初始化与配置 `package.json`、`tsconfig.json`（strict）、`vite.config.ts`（多入口：background/content/popup/options），并启用路径别名。
+- 依赖：TypeScript、Vite、Vitest、@types/chrome、ESLint/@typescript-eslint、Prettier。
 
-## Phase 2: Data Structures (The "Header Files")
-**Goal**: Define the shape of data before writing logic.
-1.  Create `src/types.ts`.
-    *   Define `ArticleItem` (Heading, Paragraph, Image).
-    *   Define `Settings` interface.
-    *   Define `WorkflowState` enum/interface.
-    *   Define `Message` types for IPC (Inter-Process Communication between UI and Background).
+## Data Structures (Types)
+- 核心模型定义在 `src/types/models.ts`：ArticleItem/ImageAsset/WorkflowContext/AppSettings 等。
+- IPC 消息协议在 `src/types/messages.ts`：MessageType/MessageMap/运行时校验。
 
-## Phase 3: Core Logic Libraries (Pure TS)
-**Goal**: Implement "business logic" that is independent of Chrome APIs (mostly).
-1.  **Settings Module** (`src/shared/settings.ts`):
-    *   Default values, normalization logic, sensitive data masking.
-2.  **Formatter** (`src/background/formatter.ts`):
-    *   Logic to turn raw content blocks into HTML/Markdown.
-    *   *Test*: Port `formatter.test.js` to `formatter.test.ts`.
-3.  **Translator** (`src/background/translator.ts`):
-    *   Class to handle Gemini API requests.
-4.  **WeChat Service** (`src/background/wechat_service.ts`):
-    *   Logic for uploading images and creating drafts.
+## Core Services (Pure TS)
+- Settings 模块：默认值、敏感信息遮罩。
+- Formatter：HTML/Markdown 生成，赞助/名片插入与图片占位替换。
+- Translator (Gemini)：单次翻译与多轮标题生成。
+- WeChat Service：封面永久素材上传、正文 uploadImg、draft_add / draft_update。
 
-## Phase 4: Storage & State (The "File System")
-**Goal**: Manage persistence and in-memory state.
-1.  **Storage Adapter** (`src/background/storage.ts`):
-    *   Wrapper around `chrome.storage.local` / `sync`.
-    *   *Note*: Unlike C, memory isn't manually managed, but we need to manage the *lifecycle* of data carefully.
-2.  **State Store** (`src/background/state.ts`):
-    *   In-memory store for the "Daemon" (Service Worker) to hold transient data (current article processing status).
+## State & Storage
+- Storage Adapter：封装 `chrome.storage.sync`。
+- Memory Store：按 tabId 保存/合并/清理 WorkflowContext。
+- Token 策略：stable_token 缓存/过期/forceRefresh/并发去重，错误码透传。
 
-## Phase 5: Content Extraction (The "Driver")
-**Goal**: reliable data acquisition from the DOM.
-1.  **Extractor** (`src/content/extractor.ts`):
-    *   Pure logic to parse DOM nodes into `ArticleItem[]`.
-    *   Equivalent to reading from a device register.
-2.  **Content Script Entry** (`src/content/content_script.ts`):
-    *   Injects the extractor.
-    *   Listens for "syscalls" (messages) from the background.
-3.  **UI Injection** (`src/content/ui.ts`):
-    *   Injects the floating button into the page.
+## Content Extraction
+- 适配器接口与注册表；每站点独立适配器（如 realtor.com）；jsdom 夹具测试；通用 fallback。
 
-## Phase 6: Background Service (The "Daemon")
-**Goal**: Orchestration.
-1.  **Service Worker** (`src/background/service_worker.ts`):
-    *   Initialize listeners (Install, Message, Connect).
-*   Implement the EstateGenie pipeline: Extraction -> Translation -> Upload -> Format -> Publish.
-    *   Manage the `Workflow` state machine.
+## Background Orchestration
+- Service Worker 监听消息/端口，驱动“Extraction → Translation → Upload → Format → Publish”流水线，状态机与重试策略。
 
-## Phase 7: User Interface (User Space)
-**Goal**: Control and Configuration.
-1.  **Options Page** (`src/options/`):
-    *   `index.html` & `options.ts`.
-    *   Form for API Keys and WeChat creds.
-2.  **Popup** (`src/popup/`):
-    *   `index.html` & `popup.ts`.
-    *   Display status, preview content, trigger actions.
+## UI (Popup / Options)
+- Options：API Key/AppId 配置、遮罩显示、token 刷新。
+- Popup：状态展示、重试/标题再生、导出触发（待实现）。
 
-## Phase 8: Final Assembly & Verification
-1.  Create `manifest.json`.
-2.  Run full build (`npm run build`).
-3.  Load into Chrome `chrome://extensions` -> "Load Unpacked".
-4.  Verify functionality on target sites.
+## Manifest & Build Outputs
+- 多入口对应 dist：background.js / content.js / popup/index.html / options/index.html。
+- 权限：downloads、storage、scripting、tabs、activeTab；content_scripts.matches 与 host_permissions 同步；web_accessible_resources 复制 public/asset/*。
+- Vite 输出命名稳定：`entryFileNames: "[name].js"`；`publicDir` 用于拷贝 asset 与 manifest/icons。
+
+## Testing & Verification
+- 单测：核心服务、消息校验、存储与 token 刷新、内容适配器（jsdom）。
+- 构建与加载：`npm run build` 后加载 dist；验证目标站点注入、抓取、图片/上传链路。
+
+## Domain/Permission Updates
+- 新增站点时同步修改：manifest 的 `content_scripts.matches` 与 `host_permissions`，以及内容脚本白名单/适配器映射；重新构建后验证。
 
 ## Manifest 与构建产物映射（新增）
 

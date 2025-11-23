@@ -13,3 +13,4 @@ npm run build
 - 需要 Node 20+；未用 nvm 也可，确保本机版本满足。
 - 静态资源放 `public/asset/*`，构建自动出现在 `dist/asset/*`。
 - 配置与规范详见 `docs/`（ARCHITECTURE / DATA_MODELS / INTERFACE_SPECS / REFACTOR_PLAN）。
+- 规划文档：中文高层执行版在 `docs/PROJECT_PLAN.zh.md`，英文详细方案在 `docs/REFACTOR_PLAN.md`，两者一致互补。
