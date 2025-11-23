@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Wash Articles Extension (Refactor TS)",
+  "version": "1.0.0",
+  "description": "Extract, translate, and publish articles to WeChat Official Accounts.",
+  "action": {
+    "default_popup": "src/popup/index.html"
+  },
+  "options_page": "src/options/index.html",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["downloads", "storage", "scripting", "tabs", "activeTab"],
+  "host_permissions": ["https://www.realtor.com/news/*", "https://www.realtor.com/advice/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.realtor.com/news/*", "https://www.realtor.com/advice/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["asset/*"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

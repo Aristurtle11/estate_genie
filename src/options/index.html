@@ -4,8 +4,49 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Wash Articles Options</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 16px;
+        color: #222;
+      }
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        padding: 8px;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 12px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      .success {
+        color: green;
+      }
+      .error {
+        color: red;
+      }
+    </style>
   </head>
   <body>
-    <main id="app">Options placeholder</main>
+    <main id="app">
+      <h1>WeChat 配置</h1>
+      <label for="appid">AppId</label>
+      <input id="appid" type="text" placeholder="请输入 WeChat AppId" />
+      <label for="secret">AppSecret</label>
+      <input id="secret" type="password" placeholder="请输入 WeChat AppSecret" />
+      <button id="save-btn">保存并刷新 Token</button>
+      <div class="status" id="status"></div>
+    </main>
+    <script type="module" src="/src/options/index.ts"></script>
   </body>
 </html>

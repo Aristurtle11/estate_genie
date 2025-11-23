@@ -15,6 +15,7 @@ export enum MessageType {
   ClearHistory = 'wash-articles/clear-history',
   DownloadFormatted = 'wash-articles/download-formatted',
   ExportEntry = 'wash-articles/export-entry',
+  SaveSettings = 'wash-articles/save-settings',
   OpenPopup = 'wash-articles/open-popup',
   RequestState = 'wash-articles/request-state',
   ContentUpdated = 'wash-articles/content-updated',
@@ -52,6 +53,10 @@ export interface MessageMap {
   [MessageType.GetSettings]: {
     request: undefined;
     response: { settings: unknown }; // concrete SanitizedSettings resides in models
+  };
+  [MessageType.SaveSettings]: {
+    request: Partial<AppSettings>;
+    response: { ok: boolean; error?: string };
   };
   [MessageType.RefreshWeChatToken]: {
     request: { forceRefresh?: boolean } | undefined;
@@ -144,6 +149,7 @@ const validators: Partial<Record<MessageType, Validator>> = {
     typeof (p as any).capturedAt === 'string',
   [MessageType.CaptureImage]: hasKeys(['url']),
   [MessageType.GetImages]: hasKeys(['sourceUrl']),
+  [MessageType.SaveSettings]: (p) => typeof p === 'object' && p !== null,
   [MessageType.DownloadFormatted]: (p) =>
     typeof p === 'object' &&
     p !== null &&
