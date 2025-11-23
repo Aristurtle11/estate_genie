@@ -10,6 +10,7 @@ export interface ISettingsRepository {
   save(settings: Partial<AppSettings>): Promise<void>;
   getValidAccessToken(options?: { forceRefresh?: boolean }): Promise<string | null>;
   maskSecrets(settings: AppSettings): AppSettings;
+  refreshAccessToken(forceRefresh?: boolean): Promise<string | null>;
 }
 
 export interface TokenFetcher {
@@ -78,6 +79,10 @@ export class SettingsRepository implements ISettingsRepository {
     this.refreshPromise = promise;
     const result = await promise;
     return result;
+  }
+
+  async refreshAccessToken(forceRefresh = false): Promise<string | null> {
+    return this.getValidAccessToken({ forceRefresh });
   }
 
   private async refresh(settings: AppSettings, forceRefresh: boolean): Promise<string | null> {
