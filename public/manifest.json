@@ -12,7 +12,11 @@
     "type": "module"
   },
   "permissions": ["downloads", "storage", "scripting", "tabs", "activeTab"],
-  "host_permissions": ["https://www.realtor.com/news/*", "https://www.realtor.com/advice/*"],
+  "host_permissions": [
+    "https://www.realtor.com/news/*",
+    "https://www.realtor.com/advice/*",
+    "https://api.weixin.qq.com/*"
+  ],
   "content_scripts": [
     {
       "matches": ["https://www.realtor.com/news/*", "https://www.realtor.com/advice/*"],
