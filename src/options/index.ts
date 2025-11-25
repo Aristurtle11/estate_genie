@@ -12,7 +12,7 @@ function setStatus(text: string, isError = false) {
 async function loadSettings() {
   const resp = await chrome.runtime.sendMessage({ type: MessageType.GetSettings });
   if (resp?.settings) {
-    const { wechatAppId, wechatAppSecret } = resp.settings as any;
+    const { wechatAppId, wechatAppSecret } = resp.settings as Record<string, string | undefined>;
     if (wechatAppId) $('appid').value = wechatAppId;
     if (wechatAppSecret) $('secret').value = wechatAppSecret;
   }

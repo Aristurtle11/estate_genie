@@ -1,7 +1,7 @@
 // Message protocol definitions for wash-articles extension.
 // Strings follow existing JS message names to maintain compatibility.
 
-import { HistoryEntry, ImageAsset, WorkflowContext } from './models';
+import { AppSettings, HistoryEntry, ImageAsset, WorkflowContext } from './models';
 
 export enum MessageType {
   ContentCaptured = 'wash-articles/content',
@@ -141,24 +141,27 @@ const hasKeys =
     keys.every((k) => Object.prototype.hasOwnProperty.call(value, k));
 
 const validators: Partial<Record<MessageType, Validator>> = {
-  [MessageType.ContentCaptured]: (p) =>
-    typeof p === 'object' &&
-    p !== null &&
-    typeof (p as any).sourceUrl === 'string' &&
-    Array.isArray((p as any).items) &&
-    typeof (p as any).capturedAt === 'string',
+  [MessageType.ContentCaptured]: (p) => {
+    if (typeof p !== 'object' || p === null) return false;
+    const v = p as Record<string, unknown>;
+    return typeof v.sourceUrl === 'string' && Array.isArray(v.items) && typeof v.capturedAt === 'string';
+  },
   [MessageType.CaptureImage]: hasKeys(['url']),
   [MessageType.GetImages]: hasKeys(['sourceUrl']),
   [MessageType.SaveSettings]: (p) => typeof p === 'object' && p !== null,
-  [MessageType.DownloadFormatted]: (p) =>
-    typeof p === 'object' &&
-    p !== null &&
-    typeof (p as any).sourceUrl === 'string' &&
-    ((p as any).format === 'markdown' || (p as any).format === 'html'),
-  [MessageType.ExportEntry]: (p) =>
-    typeof p === 'object' &&
-    p !== null &&
-    typeof (p as any).sourceUrl === 'string',
+  [MessageType.DownloadFormatted]: (p) => {
+    if (typeof p !== 'object' || p === null) return false;
+    const v = p as Record<string, unknown>;
+    return (
+      typeof v.sourceUrl === 'string' &&
+      (v.format === 'markdown' || v.format === 'html')
+    );
+  },
+  [MessageType.ExportEntry]: (p) => {
+    if (typeof p !== 'object' || p === null) return false;
+    const v = p as Record<string, unknown>;
+    return typeof v.sourceUrl === 'string';
+  },
 };
 
 export function validateMessage(msg: AnyMessage): { ok: true } | { ok: false; error: string } {

@@ -22,7 +22,7 @@ export interface IWeChatService {
   ): Promise<void>;
 }
 
-type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export class WeChatService implements IWeChatService {
   constructor(
@@ -40,7 +40,7 @@ export class WeChatService implements IWeChatService {
     if (!token) throw new Error('wechat_token_missing');
 
     const resp = await this.fetchImpl(buildUrl(token), buildInit(token));
-    const json = (await resp.json()) as any;
+    const json = (await resp.json()) as { errcode?: number; errmsg?: string } & Record<string, unknown>;
 
     if (json.errcode && json.errcode !== 0) {
       if (retry && TOKEN_INVALID_CODES.has(json.errcode)) {

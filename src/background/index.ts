@@ -1,8 +1,7 @@
+import { MessageType, validateMessage, type AnyMessage } from '@/types/messages';
 import { chromeStorageAdapter } from '@/background/repositories/storage_adapter';
 import { SettingsRepository } from '@/background/repositories/settings_repository';
 import { stableTokenFetcher } from '@/background/services/wechat_token';
-import { MessageType, validateMessage } from '@/types/messages';
-import type { AnyMessage } from '@/types/messages';
 
 const settingsRepo = new SettingsRepository(chromeStorageAdapter, stableTokenFetcher);
 
@@ -22,12 +21,13 @@ chrome.runtime.onMessage.addListener((message: AnyMessage, _sender, sendResponse
           break;
         }
         case MessageType.SaveSettings: {
-          await settingsRepo.save(message.payload as any);
+          await settingsRepo.save(message.payload as unknown as Record<string, unknown>);
           sendResponse({ ok: true });
           break;
         }
         case MessageType.RefreshWeChatToken: {
-          const token = await settingsRepo.refreshAccessToken(message.payload?.forceRefresh);
+          const payload = message.payload as { forceRefresh?: boolean } | undefined;
+          const token = await settingsRepo.refreshAccessToken(payload?.forceRefresh);
           if (token) {
             sendResponse({ ok: true, accessToken: token });
           } else {
@@ -38,10 +38,11 @@ chrome.runtime.onMessage.addListener((message: AnyMessage, _sender, sendResponse
         default:
           sendResponse({ ok: false, error: 'unsupported' });
       }
-    } catch (err: any) {
-      sendResponse({ ok: false, error: err?.message ?? 'unknown_error' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'unknown_error';
+      sendResponse({ ok: false, error: msg });
     }
   })();
 
-  return true; // keep message channel open for async
+  return true; // keep channel open
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { TranslatorService } from '../translator_service';
+
 import type { AppSettings, ChatHistory } from '@/types/models';
 
 const mockSettings = (overrides?: Partial<AppSettings>): (() => Promise<AppSettings>) => {
@@ -17,7 +18,7 @@ describe('TranslatorService', () => {
     const client = {
       generateContent: vi.fn(),
       createChat: vi.fn(),
-    } as any;
+    };
     const svc = new TranslatorService(client, mockSettings({ geminiApiKey: undefined }));
     await expect(svc.translateArticle('hi')).rejects.toThrow('gemini_api_key_missing');
   });
@@ -26,7 +27,7 @@ describe('TranslatorService', () => {
     const client = {
       generateContent: vi.fn().mockResolvedValue({ text: '翻译结果' }),
       createChat: vi.fn(),
-    } as any;
+    };
     const svc = new TranslatorService(client, mockSettings());
     const res = await svc.translateArticle('hello', { temperature: 0.5 });
     expect(res).toBe('翻译结果');
@@ -43,7 +44,7 @@ describe('TranslatorService', () => {
     const client = {
       generateContent: vi.fn().mockResolvedValue({ text: '', finishReason: 'blocked' }),
       createChat: vi.fn(),
-    } as any;
+    };
     const svc = new TranslatorService(client, mockSettings());
     await expect(svc.translateArticle('hello')).rejects.toThrow('blocked');
   });
@@ -55,7 +56,7 @@ describe('TranslatorService', () => {
       createChat: vi.fn().mockReturnValue({
         sendMessage: vi.fn().mockResolvedValue({ text: '标题', history }),
       }),
-    } as any;
+    };
     const svc = new TranslatorService(client, mockSettings());
     const res = await svc.startTitleGeneration('orig');
     expect(res.title).toBe('标题');
@@ -68,7 +69,7 @@ describe('TranslatorService', () => {
     const client = {
       generateContent: vi.fn(),
       createChat: vi.fn().mockReturnValue({ sendMessage }),
-    } as any;
+    };
     const svc = new TranslatorService(client, mockSettings());
     const res = await svc.regenerateTitle([{ role: 'user', parts: [{ text: 'old' }] }]);
     expect(res.title).toBe('新标题');

@@ -1,3 +1,5 @@
+import type { ContentListUnion } from '@google/genai';
+
 import { AppSettings, ChatHistory, GenerationConfig } from '@/types/models';
 
 export interface ITranslatorService {
@@ -16,10 +18,10 @@ export interface GeminiClient {
   generateContent(args: {
     model: string;
     contents: string | unknown;
-    config?: any;
+    config?: Record<string, unknown>;
   }): Promise<{ text?: string; finishReason?: string | null }>;
   createChat(args: { model: string; history?: ChatHistory[] }): {
-    sendMessage(input: { message: string; config?: any }): Promise<{
+    sendMessage(input: { message: string; config?: Record<string, unknown> }): Promise<{
       text?: string;
       finishReason?: string | null;
       history: ChatHistory[];
@@ -118,10 +120,10 @@ export async function createGeminiClient(apiKey: string): Promise<GeminiClient> 
     async generateContent(args) {
       const resp = await ai.models.generateContent({
         model: args.model,
-        contents: args.contents as any,
+        contents: args.contents as ContentListUnion,
         config: args.config,
       });
-      return { text: resp.text, finishReason: (resp as any).finishReason };
+      return { text: resp.text, finishReason: (resp as unknown as { finishReason?: string }).finishReason };
     },
     createChat({ model, history }) {
       const chat = ai.chats.create({ model, history });
@@ -131,7 +133,11 @@ export async function createGeminiClient(apiKey: string): Promise<GeminiClient> 
             message: input.message,
             config: input.config,
           });
-          return { text: r.text, finishReason: (r as any).finishReason, history: chat.history };
+          return {
+            text: r.text,
+            finishReason: (r as unknown as { finishReason?: string }).finishReason,
+            history: (chat as unknown as { history: ChatHistory[] }).history ?? [],
+          };
         },
       };
     },

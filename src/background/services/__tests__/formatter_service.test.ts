@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { FormatterService } from '../formatter_service';
+
 import type { ImageAsset } from '@/types/models';
 
 describe('FormatterService', () => {
