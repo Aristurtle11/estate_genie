@@ -23,6 +23,9 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
+  "dependencies": {
+    "@google/genai": "^0.6.0"
+  },
   "bugs": {
     "url": "https://github.com/Aristurtle11/wash_articles_chrome/issues"
   },
