@@ -1,0 +1,2 @@
+(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[714],{37216:function(n,u,_){"use strict";_.r(u),_.d(u,{__N_SSG:function(){return c}});var t=_(57432),c=!0;u.default=t.DC},19476:function(n,u,_){(window.__NEXT_P=window.__NEXT_P||[]).push(["/advice/[category]/[articleSlug]",function(){return _(37216)}])}},function(n){n.O(0,[3714,3128,2270,8242,6416,8442,1196,5658,2031,7738,4233,8310,9366,331,5106,257,1425,2888,9774,179],function(){return n(n.s=19476)}),_N_E=n.O()}]);
+//# sourceMappingURL=[articleSlug]-de310794f37a4dbe.js.map
