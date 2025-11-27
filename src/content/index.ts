@@ -3,11 +3,10 @@
 import type { ArticleItem } from '@/types/models';
 
 import { resolveAdapter } from '@/content/adapters';
-import { MessageType } from '@/types/messages';
 
 function sendContent(items: ArticleItem[], title?: string) {
   chrome.runtime.sendMessage({
-    type: MessageType.ContentCaptured,
+    type: 'wash-articles/content',
     payload: {
       sourceUrl: window.location.href,
       items,
