@@ -14,6 +14,7 @@ export type ControllerDeps = {
   settingsRepo: SettingsRepository;
   store: IMemoryStore;
   workflow: WorkflowManager;
+  imageCache: { get(tabId: number): unknown[] };
 };
 
 export type Controller = {
@@ -88,10 +89,12 @@ export function createController(deps: ControllerDeps): Controller {
     },
     [MessageType.GetImages]: async (payload, { sender, deps }) => {
       const tabId = sender.tab?.id;
-      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       const req = payload as { sourceUrl: string };
+      if (!tabId) return { images: [], error: 'tab_missing' };
+      const images = deps.imageCache.get(tabId) as unknown[];
+      const ctx = deps.store.getContext(tabId);
       if (ctx && ctx.sourceUrl === req.sourceUrl) {
-        return { images: ctx.cachedImages ?? [] };
+        return { images };
       }
       return { images: [], error: 'not_found' };
     },

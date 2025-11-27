@@ -8,6 +8,7 @@ import { TranslatorService, createGeminiClient } from '@/background/services/tra
 import { WeChatService } from '@/background/services/wechat_service';
 import { FormatterService } from '@/background/services/formatter_service';
 import { WorkflowManager } from '@/background/services/workflow_manager';
+import { ImageCache } from '@/background/services/image_cache';
 
 const settingsRepo = new SettingsRepository(chromeStorageAdapter, stableTokenFetcher);
 const memoryStore = new MemoryStore();
@@ -47,15 +48,17 @@ const wechat = new WeChatService(
   fetch
 );
 const formatter = new FormatterService();
+const imageCache = new ImageCache(memoryStore);
 const workflow = new WorkflowManager({
   store: memoryStore,
   translator,
   wechat,
   formatter,
   settingsRepo,
+  imageCache,
 });
 
-const controller = createController({ settingsRepo, store: memoryStore, workflow });
+const controller = createController({ settingsRepo, store: memoryStore, workflow, imageCache });
 
 chrome.runtime.onMessage.addListener((message: AnyMessage, sender, sendResponse) => {
   const result = validateMessage(message);

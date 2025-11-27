@@ -10,6 +10,7 @@ import type { ITranslatorService } from '@/background/services/translator_servic
 import type { IWeChatService } from '@/background/services/wechat_service';
 import type { IFormatterService } from '@/background/services/formatter_service';
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
+import type { ImageCache } from '@/background/services/image_cache';
 
 type StepsState = NonNullable<WorkflowContext['workflow']>['steps'];
 
@@ -19,6 +20,7 @@ export type WorkflowDeps = {
   wechat: IWeChatService;
   formatter: IFormatterService;
   settingsRepo: SettingsRepository;
+  imageCache: ImageCache;
   broadcast?: (type: MessageType, payload: unknown) => void;
 };
 
@@ -55,6 +57,7 @@ export class WorkflowManager {
       workflow: { ...baseWorkflow, currentStep: 'preparing', status: 'running' },
     };
     this.deps.store.updateContext(tabId, initial);
+    this.deps.imageCache.setFromItems(tabId, payload.items);
     this.broadcastContext(tabId);
 
     await this.runSequenceFrom(tabId, 'preparing');
@@ -188,9 +191,9 @@ export class WorkflowManager {
     if (!ctx) return false;
 
     try {
-      // Placeholder: actual image upload pipeline will be wired later.
-      const uploads = ctx.cachedImages ?? [];
-      this.deps.store.updateContext(tabId, { wechatUploads: uploads });
+      // Placeholder: actual upload will be wired; ensure cache normalized.
+      const normalized = this.deps.imageCache.get(tabId);
+      this.deps.store.updateContext(tabId, { wechatUploads: normalized, cachedImages: normalized });
       this.markStep(tabId, 'uploading', 'done');
       this.setWorkflowStatus(tabId, 'running', 'formatting');
       return true;
