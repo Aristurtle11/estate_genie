@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createController } from '../index';
 import { MessageType } from '../../../types/messages';
 
+import type { IMemoryStore } from '../../repositories/memory_store';
+import type { SettingsRepository } from '../../repositories/settings_repository';
+import type { WorkflowManager } from '../../services/workflow_manager';
+
 const makePort = (opts?: { throwOnPost?: boolean }) => {
   const postMessage = vi.fn(() => {
     if (opts?.throwOnPost) throw new Error('Receiving end does not exist');
@@ -12,24 +16,24 @@ const makePort = (opts?: { throwOnPost?: boolean }) => {
   return { postMessage, onDisconnect } as unknown as chrome.runtime.Port;
 };
 
-const stubStore = (ctx: any) =>
-  ({
-    getContext: vi.fn().mockReturnValue(ctx),
-    updateContext: vi.fn(),
-  }) as any;
+const stubStore = (ctx: unknown): IMemoryStore => ({
+  getContext: vi.fn().mockReturnValue(ctx),
+  updateContext: vi.fn(),
+  clearContext: vi.fn(),
+});
 
 const stubWorkflow = () =>
   ({
     start: vi.fn(),
-  }) as any;
+  }) as unknown as WorkflowManager;
 
 const stubSettingsRepo = () =>
   ({
     load: vi.fn().mockResolvedValue({ foo: 'bar' }),
-    maskSecrets: (s: any) => s,
+    maskSecrets: <T>(s: T) => s,
     save: vi.fn(),
     refreshAccessToken: vi.fn().mockResolvedValue('token'),
-  }) as any;
+  }) as unknown as SettingsRepository;
 
 describe('controller', () => {
   it('returns unsupported for unknown type', async () => {
@@ -39,7 +43,10 @@ describe('controller', () => {
       workflow: stubWorkflow(),
       imageCache: { get: vi.fn() },
     });
-    const resp = await controller.handleMessage({ type: 'nope' as MessageType, payload: {} }, {} as any);
+    const resp = await controller.handleMessage(
+      { type: 'nope' as MessageType, payload: {} },
+      {} as chrome.runtime.MessageSender
+    );
     expect(resp).toEqual({ ok: false, error: 'unsupported' });
   });
 
@@ -53,7 +60,10 @@ describe('controller', () => {
     });
     const port = makePort();
     controller.registerPort(port);
-    await controller.handleMessage({ type: MessageType.RequestState, payload: undefined }, { tab: { id: 1 } } as any);
+    await controller.handleMessage(
+      { type: MessageType.RequestState, payload: undefined },
+      { tab: { id: 1 } } as chrome.runtime.MessageSender
+    );
     expect(port.postMessage).toHaveBeenCalledWith({
       type: MessageType.ContentUpdated,
       payload: { payload: ctx },

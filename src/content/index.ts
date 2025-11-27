@@ -1,6 +1,7 @@
 /* eslint-disable no-undef */
 /* eslint-env browser */
 import type { ArticleItem } from '@/types/models';
+
 import { resolveAdapter } from '@/content/adapters';
 import { MessageType } from '@/types/messages';
 

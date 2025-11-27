@@ -1,7 +1,9 @@
-import { MessageType, type AnyMessage } from '@/types/messages';
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
 import type { IMemoryStore } from '@/background/repositories/memory_store';
 import type { WorkflowManager } from '@/background/services/workflow_manager';
+import type { ArticleItem } from '@/types/models';
+
+import { MessageType, type AnyMessage } from '@/types/messages';
 
 type HandlerContext = {
   sender: chrome.runtime.MessageSender;
@@ -58,7 +60,7 @@ export function createController(deps: ControllerDeps): Controller {
     [MessageType.ContentCaptured]: async (payload, { sender, deps }) => {
       const tabId = sender.tab?.id;
       if (!tabId) return { ok: false, error: 'tab_missing' };
-      const p = payload as { sourceUrl: string; items: any[]; capturedAt: string; title?: string };
+      const p = payload as { sourceUrl: string; items: ArticleItem[]; capturedAt: string; title?: string };
       await deps.workflow.start(tabId, p);
       return { ok: true };
     },
@@ -71,7 +73,7 @@ export function createController(deps: ControllerDeps): Controller {
           sourceUrl: resp.sourceUrl,
           capturedAt: resp.capturedAt,
           title: resp.title,
-          items: (resp as { items?: any[] }).items ?? [],
+          items: (resp as { items?: ArticleItem[] }).items ?? [],
         });
       }
       return resp ?? { ok: false, error: 'no_response' };

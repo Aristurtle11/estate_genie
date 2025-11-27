@@ -2,8 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkflowManager } from '../workflow_manager';
-import { MemoryStore } from '../../repositories/memory_store';
 import { ImageCache } from '../image_cache';
+import { MemoryStore } from '../../repositories/memory_store';
+
 import type {
   ArticleItem,
   ImageAsset,
@@ -37,7 +38,7 @@ const makeManager = (overrides?: Partial<WorkflowManager['deps']>) => {
   };
   const settingsRepo = {
     load: vi.fn(),
-  } as any;
+  } as { load: () => Promise<unknown> };
   const broadcast = vi.fn();
   const manager = new WorkflowManager({
     store,

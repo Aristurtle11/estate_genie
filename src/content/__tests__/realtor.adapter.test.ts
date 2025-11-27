@@ -2,6 +2,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 

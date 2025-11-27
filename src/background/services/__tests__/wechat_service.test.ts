@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { FetchFn } from '../wechat_service';
 import { WeChatService } from '../wechat_service';
+
+import type { FetchFn } from '../wechat_service';
 
 const ok = (body: unknown) =>
   Promise.resolve(
@@ -18,8 +19,7 @@ describe('WeChatService', () => {
     token = 'TOKEN_NEW';
     return token;
   });
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let fetchSpy: any;
+  let fetchSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     token = 'TOKEN';

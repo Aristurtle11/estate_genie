@@ -1,16 +1,17 @@
-import {
-  type ArticleItem,
-  type WorkflowContext,
-  type WorkflowStep,
-  type WorkflowStatus,
-} from '@/types/models';
-import { MessageType } from '@/types/messages';
 import type { IMemoryStore } from '@/background/repositories/memory_store';
 import type { ITranslatorService } from '@/background/services/translator_service';
 import type { IWeChatService } from '@/background/services/wechat_service';
 import type { IFormatterService } from '@/background/services/formatter_service';
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
 import type { ImageCache } from '@/background/services/image_cache';
+
+import { MessageType } from '@/types/messages';
+import {
+  type ArticleItem,
+  type WorkflowContext,
+  type WorkflowStep,
+  type WorkflowStatus,
+} from '@/types/models';
 
 type StepsState = NonNullable<WorkflowContext['workflow']>['steps'];
 
