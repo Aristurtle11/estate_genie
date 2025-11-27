@@ -1,3 +1,5 @@
+/* eslint-disable no-undef */
+/* eslint-env browser */
 import { extract as extractRealtor } from './realtor.com';
 import type { ArticleItem } from '@/types/models';
 

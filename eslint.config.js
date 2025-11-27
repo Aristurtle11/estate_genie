@@ -7,7 +7,7 @@ const importBase = pluginImport.flatConfigs.recommended;
 
 export default [
   {
-    ignores: ['dist', 'node_modules'],
+    ignores: ['dist', 'node_modules', 'src/content/__tests__/fixtures/**'],
   },
   js.configs.recommended,
   importBase,

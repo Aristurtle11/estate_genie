@@ -1,4 +1,8 @@
-import { ArticleItem, HeadingItem, ImageItem, ParagraphItem } from '@/types/models';
+/* eslint-env browser */
+/* eslint-env browser */
+/* eslint-disable no-undef */
+/* eslint-env browser */
+import { ArticleItem, HeadingItem, ImageItem } from '@/types/models';
 
 const getAttr = (el: Element, names: string[]) => {
   for (const name of names) {

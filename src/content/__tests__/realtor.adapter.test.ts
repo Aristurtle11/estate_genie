@@ -1,15 +1,17 @@
-import fs from 'fs';
+/* eslint-env node */
+import { readFileSync } from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 import { extract } from '../adapters/realtor.com';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const loadFixture = (name: string) => {
-  const html = fs.readFileSync(
-    path.join(__dirname, 'fixtures', name),
-    { encoding: 'utf-8' }
-  );
+  const html = readFileSync(path.join(__dirname, 'fixtures', name), { encoding: 'utf-8' });
   return new JSDOM(html, { url: 'https://www.realtor.com/news/' });
 };
 
@@ -29,7 +31,7 @@ describe('realtor.com adapter', () => {
     const hero = imgs[0];
     expect(hero.sequence).toBe(1);
     expect(hero.uploadStrategy).toBe('permanent');
-    expect((hero as any).url).toContain('rdcpix.com');
+    expect(hero.url).toContain('rdcpix.com');
   });
 
   it('handles another article sample', () => {
