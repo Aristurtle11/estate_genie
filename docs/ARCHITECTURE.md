@@ -120,6 +120,8 @@ src/
 5.  **Build Controllers**: Implement message routing.
 6.  **Connect Entry Points**: Wire everything up in `background/index.ts`.
 
+> 实施备注（2025-11-27）：历史记录（HistoryEntry/GetHistory/ClearHistory）暂保留类型与消息占位，不在当前迭代落地存储与裁剪逻辑，避免范围膨胀；待明确需求后再实现。
+
 ## 7. 图片缓存与抓取策略（新增）
 
 目标：兼容现有行为并在 TS 重构中保持一致。
