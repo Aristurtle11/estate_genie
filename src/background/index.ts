@@ -3,9 +3,59 @@ import { chromeStorageAdapter } from '@/background/repositories/storage_adapter'
 import { SettingsRepository } from '@/background/repositories/settings_repository';
 import { stableTokenFetcher } from '@/background/services/wechat_token';
 import { createController } from '@/background/controllers';
+import { MemoryStore } from '@/background/repositories/memory_store';
+import { TranslatorService, createGeminiClient } from '@/background/services/translator_service';
+import { WeChatService } from '@/background/services/wechat_service';
+import { FormatterService } from '@/background/services/formatter_service';
+import { WorkflowManager } from '@/background/services/workflow_manager';
 
 const settingsRepo = new SettingsRepository(chromeStorageAdapter, stableTokenFetcher);
-const controller = createController({ settingsRepo });
+const memoryStore = new MemoryStore();
+
+// Lazy Gemini client factory
+const translator = new TranslatorService(
+  {
+    async generateContent(args) {
+      const apiKey = (await settingsRepo.load()).geminiApiKey ?? '';
+      const client = await createGeminiClient(apiKey);
+      return client.generateContent(args);
+    },
+    createChat(args) {
+      const apiKeyPromise = settingsRepo.load().then((s) => s.geminiApiKey ?? '');
+      let realClient: Awaited<ReturnType<typeof createGeminiClient>> | null = null;
+      const ensure = async () => {
+        if (!realClient) {
+          const key = await apiKeyPromise;
+          realClient = await createGeminiClient(key);
+        }
+        return realClient;
+      };
+      return {
+        async sendMessage(input) {
+          const client = await ensure();
+          return client.createChat(args).sendMessage(input);
+        },
+      };
+    },
+  },
+  () => settingsRepo.load()
+);
+
+const wechat = new WeChatService(
+  () => settingsRepo.getValidAccessToken(),
+  () => settingsRepo.refreshAccessToken(),
+  fetch
+);
+const formatter = new FormatterService();
+const workflow = new WorkflowManager({
+  store: memoryStore,
+  translator,
+  wechat,
+  formatter,
+  settingsRepo,
+});
+
+const controller = createController({ settingsRepo, store: memoryStore, workflow });
 
 chrome.runtime.onMessage.addListener((message: AnyMessage, sender, sendResponse) => {
   const result = validateMessage(message);

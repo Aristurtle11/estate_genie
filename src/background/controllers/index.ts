@@ -1,5 +1,7 @@
 import { MessageType, type AnyMessage } from '@/types/messages';
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
+import type { IMemoryStore } from '@/background/repositories/memory_store';
+import type { WorkflowManager } from '@/background/services/workflow_manager';
 
 type HandlerContext = {
   sender: chrome.runtime.MessageSender;
@@ -10,6 +12,8 @@ type Handler = (payload: unknown, ctx: HandlerContext) => unknown | Promise<unkn
 
 export type ControllerDeps = {
   settingsRepo: SettingsRepository;
+  store: IMemoryStore;
+  workflow: WorkflowManager;
 };
 
 export type Controller = {
@@ -20,6 +24,17 @@ export type Controller = {
 
 export function createController(deps: ControllerDeps): Controller {
   const ports = new Set<chrome.runtime.Port>();
+
+  const broadcast = (type: MessageType, payload: unknown) => {
+    ports.forEach((port) => {
+      try {
+        port.postMessage({ type, payload });
+      } catch (err) {
+        // Swallow "Receiving end does not exist" and similar noise.
+        void err;
+      }
+    });
+  };
 
   const handlers: Record<MessageType, Handler> = {
     [MessageType.GetSettings]: async (_payload, { deps: { settingsRepo } }) => {
@@ -33,8 +48,72 @@ export function createController(deps: ControllerDeps): Controller {
     [MessageType.RefreshWeChatToken]: async (payload, { deps: { settingsRepo } }) => {
       const force = (payload as { forceRefresh?: boolean } | undefined)?.forceRefresh;
       const token = await settingsRepo.refreshAccessToken(force);
-      if (token) return { ok: true, accessToken: token };
+      if (token) {
+        broadcast(MessageType.SettingsUpdated, { settings: settingsRepo.maskSecrets(await settingsRepo.load()) });
+        return { ok: true, accessToken: token };
+      }
       return { ok: false, error: 'token_unavailable' };
+    },
+    [MessageType.ContentCaptured]: async (payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      if (!tabId) return { ok: false, error: 'tab_missing' };
+      const p = payload as { sourceUrl: string; items: any[]; capturedAt: string; title?: string };
+      await deps.workflow.start(tabId, p);
+      return { ok: true };
+    },
+    [MessageType.RunExtraction]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      if (!tabId) return { ok: false, error: 'tab_missing' };
+      const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
+      if (resp?.ok) {
+        await deps.workflow.start(tabId, {
+          sourceUrl: resp.sourceUrl,
+          capturedAt: resp.capturedAt,
+          title: resp.title,
+          items: (resp as { items?: any[] }).items ?? [],
+        });
+      }
+      return resp ?? { ok: false, error: 'no_response' };
+    },
+    [MessageType.GetContent]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      return { payload: ctx ?? null };
+    },
+    [MessageType.RequestState]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
+      return { ok: true };
+    },
+    [MessageType.GetImages]: async (payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      const req = payload as { sourceUrl: string };
+      if (ctx && ctx.sourceUrl === req.sourceUrl) {
+        return { images: ctx.cachedImages ?? [] };
+      }
+      return { images: [], error: 'not_found' };
+    },
+    [MessageType.DownloadFormatted]: async (payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      if (!ctx?.formatted) return { ok: false, error: 'not_formatted' };
+      void payload; // placeholder: actual download handled in UI later
+      return { ok: true };
+    },
+    [MessageType.ExportEntry]: async (payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      if (!ctx) return { ok: false, error: 'not_found' };
+      void payload; // placeholder for export implementation
+      return { ok: true };
+    },
+    [MessageType.OpenPopup]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      const ctx = tabId ? deps.store.getContext(tabId) : undefined;
+      if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
+      return { ok: true };
     },
   };
 
@@ -52,17 +131,6 @@ export function createController(deps: ControllerDeps): Controller {
   const registerPort = (port: chrome.runtime.Port) => {
     ports.add(port);
     port.onDisconnect.addListener(() => ports.delete(port));
-  };
-
-  const broadcast = (type: MessageType, payload: unknown) => {
-    ports.forEach((port) => {
-      try {
-        port.postMessage({ type, payload });
-      } catch (err) {
-        // Swallow "Receiving end does not exist" and similar noise.
-        void err;
-      }
-    });
   };
 
   return { handleMessage, registerPort, broadcast };
