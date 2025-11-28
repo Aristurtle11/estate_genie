@@ -24,29 +24,45 @@ const showTokenMeta = (settings: SanitizedSettings) => {
   const exp = $txt('token-expire');
   if (info) info.textContent = formatLocal(settings.wechatUpdatedAt);
   if (exp) exp.textContent = formatLocal(settings.wechatTokenExpiresAt);
+  const g = $txt('gemini-updated');
+  if (g) g.textContent = formatLocal(settings.geminiUpdatedAt);
 };
 
 async function loadSettings() {
   const resp = await chrome.runtime.sendMessage({ type: MessageType.GetSettings });
   if (resp?.settings) {
-    const s = resp.settings as SanitizedSettings & { wechatAppId?: string; wechatAppSecret?: string };
+    const s = resp.settings as SanitizedSettings & {
+      wechatAppId?: string;
+      wechatAppSecret?: string;
+      geminiApiKey?: string;
+      geminiModel?: string;
+    };
     if (s.wechatAppId) $input('appid').value = s.wechatAppId;
     if (s.wechatAppSecret) $input('secret').value = s.wechatAppSecret;
+    if (s.geminiApiKey) $input('gemini-key').value = s.geminiApiKey;
+    if (s.geminiModel) $input('gemini-model').value = s.geminiModel;
     showTokenMeta(s);
   }
 }
 
-async function saveAndRefresh() {
+async function saveWeChatAndRefresh() {
   const appid = $input('appid').value.trim();
   const secret = $input('secret').value.trim();
+  const geminiKey = $input('gemini-key').value.trim();
+  const geminiModel = $input('gemini-model').value;
   if (!appid || !secret) {
     setStatus('请填写 AppId 和 AppSecret', true);
     return;
   }
+  if (!geminiKey) {
+    setStatus('请填写 Gemini API Key', true);
+    return;
+  }
+
   setStatus('保存中...');
   const saveResp = await chrome.runtime.sendMessage({
     type: MessageType.SaveSettings,
-    payload: { wechatAppId: appid, wechatAppSecret: secret },
+    payload: { wechatAppId: appid, wechatAppSecret: secret, geminiApiKey: geminiKey, geminiModel },
   });
   if (!saveResp?.ok) {
     setStatus(`保存失败：${saveResp?.error ?? 'unknown'}`, true);
@@ -67,7 +83,28 @@ async function saveAndRefresh() {
 }
 
 document.getElementById('save-btn')?.addEventListener('click', () => {
-  saveAndRefresh().catch((err) => setStatus(`异常：${err?.message ?? err}`, true));
+  saveWeChatAndRefresh().catch((err) => setStatus(`异常：${err?.message ?? err}`, true));
+});
+
+document.getElementById('save-gemini-btn')?.addEventListener('click', () => {
+  const geminiKey = $input('gemini-key').value.trim();
+  const geminiModel = $input('gemini-model').value;
+  if (!geminiKey) {
+    setStatus('请填写 Gemini API Key', true);
+    return;
+  }
+  setStatus('保存 Gemini 配置中...');
+  chrome.runtime
+    .sendMessage({ type: MessageType.SaveSettings, payload: { geminiApiKey: geminiKey, geminiModel } })
+    .then((resp) => {
+      if (!resp?.ok) {
+        setStatus(`保存失败：${resp?.error ?? 'unknown'}`, true);
+        return;
+      }
+      setStatus('Gemini 配置已保存');
+      loadSettings().catch(() => undefined);
+    })
+    .catch((err) => setStatus(`异常：${err?.message ?? err}`, true));
 });
 
 loadSettings().catch(() => {

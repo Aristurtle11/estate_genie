@@ -12,10 +12,16 @@ const createDom = () => {
     <div>
       <input id="appid" />
       <input id="secret" />
+      <input id="gemini-key" />
+      <select id="gemini-model">
+        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+      </select>
       <button id="save-btn">save</button>
       <div id="status"></div>
       <span id="token-info"></span>
       <span id="token-expire"></span>
+      <span id="gemini-updated"></span>
     </div>
   `;
 };
@@ -52,6 +58,8 @@ describe('options page', () => {
     await import('../index');
     (document.getElementById('appid') as HTMLInputElement).value = 'id';
     (document.getElementById('secret') as HTMLInputElement).value = 'sec';
+    (document.getElementById('gemini-key') as HTMLInputElement).value = 'gk';
+    (document.getElementById('gemini-model') as HTMLSelectElement).value = 'gemini-2.5-pro';
     document.getElementById('save-btn')?.dispatchEvent(new window.Event('click'));
 
     // wait for async chain
@@ -60,7 +68,12 @@ describe('options page', () => {
 
     expect(sendMessage).toHaveBeenCalledWith({
       type: expect.stringContaining('save-settings'),
-      payload: { wechatAppId: 'id', wechatAppSecret: 'sec' },
+      payload: {
+        wechatAppId: 'id',
+        wechatAppSecret: 'sec',
+        geminiApiKey: 'gk',
+        geminiModel: 'gemini-2.5-pro',
+      },
     });
     const status = document.getElementById('status')!;
     expect(status.textContent).toContain('刷新成功');
