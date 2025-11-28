@@ -4,8 +4,116 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EstateGenie Popup</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --card: #fff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --accent: #2563eb;
+        --success: #16a34a;
+        --error: #dc2626;
+      }
+      body {
+        margin: 0;
+        font-family: "Inter", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        width: 320px;
+      }
+      .card {
+        padding: 16px;
+        background: var(--card);
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        border-radius: 12px;
+        margin: 12px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 8px 0;
+      }
+      .steps {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .step {
+        padding: 4px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        background: #e2e8f0;
+        color: #0f172a;
+      }
+      .step.running {
+        background: #dbeafe;
+        color: #1d4ed8;
+      }
+      .step.done {
+        background: #dcfce7;
+        color: #15803d;
+      }
+      .step.error {
+        background: #fee2e2;
+        color: #b91c1c;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-top: 12px;
+      }
+      button {
+        padding: 8px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        background: var(--accent);
+        color: #fff;
+      }
+      button.secondary {
+        background: #e2e8f0;
+        color: #0f172a;
+      }
+      #loading {
+        display: none;
+        color: var(--muted);
+      }
+      #error {
+        display: none;
+        color: var(--error);
+        font-size: 13px;
+        margin-top: 6px;
+      }
+    </style>
   </head>
   <body>
-    <main id="app">Popup placeholder</main>
+    <div class="card">
+      <h1 id="title-text">(无标题)</h1>
+      <div class="muted" id="status">加载中...</div>
+      <div class="muted" id="counts"></div>
+      <div class="muted" id="step"></div>
+      <div id="loading" class="muted">加载中...</div>
+      <div id="error"></div>
+      <div class="steps" id="steps"></div>
+      <div class="actions">
+        <button id="btn-retry">重试</button>
+        <button id="btn-regenerate" class="secondary">再生标题</button>
+        <button id="btn-export" class="secondary">导出</button>
+        <button id="btn-options" class="secondary">设置</button>
+      </div>
+    </div>
+    <script type="module" src="/src/popup/index.ts"></script>
   </body>
 </html>

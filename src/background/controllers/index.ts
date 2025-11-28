@@ -83,8 +83,8 @@ export function createController(deps: ControllerDeps): Controller {
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       return { payload: ctx ?? null };
     },
-    [MessageType.RequestState]: async (_payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+    [MessageType.RequestState]: async (payload, { sender, deps }) => {
+      const tabId = (payload as { tabId?: number } | undefined)?.tabId ?? sender.tab?.id;
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
