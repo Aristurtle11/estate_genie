@@ -39,7 +39,7 @@ export interface MessageMap {
     response: { ok: boolean; dataUrl?: string; mimeType?: string; sizeBytes?: number; error?: string };
   };
   [MessageType.RunExtraction]: {
-    request: undefined;
+    request: { tabId?: number } | undefined;
     response:
       | { ok: true; sourceUrl: string; capturedAt: string; title?: string }
       | { ok: false; error: string };
@@ -63,6 +63,14 @@ export interface MessageMap {
   [MessageType.RefreshWeChatToken]: {
     request: { forceRefresh?: boolean } | undefined;
     response: { ok: boolean; accessToken?: string; expiresAt?: string; error?: string; errorCode?: number };
+  };
+  [MessageType.RetryWorkflow]: {
+    request: { tabId?: number } | undefined;
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.RegenerateTitle]: {
+    request: { tabId?: number } | undefined;
+    response: { ok: boolean; error?: string };
   };
   [MessageType.GetHistory]: {
     request: undefined;

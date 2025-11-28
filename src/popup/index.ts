@@ -1,5 +1,5 @@
 /* eslint-env browser */
-/* global setTimeout, alert */
+/* global setTimeout, alert, console */
 
 import type { WorkflowContext } from '@/types/models';
 
@@ -56,6 +56,7 @@ function render() {
 
 function handleMessage(msg: unknown) {
   if (!msg?.type) return;
+  if (typeof console !== 'undefined') console.log('[popup] recv', msg.type, msg.payload);
   switch (msg.type) {
     case MessageType.ContentUpdated:
     case MessageType.TranslationUpdated:
@@ -94,6 +95,19 @@ async function init() {
 }
 
 function bindActions() {
+  $('btn-extract')?.addEventListener('click', async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tabId = tab?.id;
+    state.loading = true;
+    render();
+    chrome.runtime
+      .sendMessage({ type: MessageType.RunExtraction, payload: { tabId } })
+      .catch((err) => {
+        state.error = err?.message ?? String(err);
+        state.loading = false;
+        render();
+      });
+  });
   $('btn-retry')?.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: MessageType.RetryWorkflow }).catch(() => {
       /* ignore */

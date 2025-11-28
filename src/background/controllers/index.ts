@@ -1,3 +1,5 @@
+/* global console */
+
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
 import type { IMemoryStore } from '@/background/repositories/memory_store';
 import type { WorkflowManager } from '@/background/services/workflow_manager';
@@ -27,11 +29,23 @@ export type Controller = {
 
 export function createController(deps: ControllerDeps): Controller {
   const ports = new Set<chrome.runtime.Port>();
+  const DEBUG = true;
+  const log = (...args: unknown[]) => {
+    if (DEBUG && typeof console !== 'undefined') console.log(...args);
+  };
+
+  const resolveTabId = async (hint?: number, senderId?: number) => {
+    if (hint) return hint;
+    if (senderId) return senderId;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tab?.id;
+  };
 
   const broadcast = (type: MessageType, payload: unknown) => {
     ports.forEach((port) => {
       try {
         port.postMessage({ type, payload });
+        log('[bg] broadcast', type);
       } catch (err) {
         // Swallow "Receiving end does not exist" and similar noise.
         void err;
@@ -58,33 +72,34 @@ export function createController(deps: ControllerDeps): Controller {
       return { ok: false, error: 'token_unavailable' };
     },
     [MessageType.ContentCaptured]: async (payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+      const tabId = await resolveTabId(undefined, sender.tab?.id);
       if (!tabId) return { ok: false, error: 'tab_missing' };
       const p = payload as { sourceUrl: string; items: ArticleItem[]; capturedAt: string; title?: string };
+      log('[bg] content-captured', { tabId, items: p.items.length, title: p.title });
       await deps.workflow.start(tabId, p);
+      const ctx = deps.store.getContext(tabId);
+      if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
     },
-    [MessageType.RunExtraction]: async (_payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+    [MessageType.RunExtraction]: async (payload, { sender }) => {
+      const tabId = await resolveTabId(
+        (payload as { tabId?: number } | undefined)?.tabId,
+        sender.tab?.id
+      );
       if (!tabId) return { ok: false, error: 'tab_missing' };
       const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
-      if (resp?.ok) {
-        await deps.workflow.start(tabId, {
-          sourceUrl: resp.sourceUrl,
-          capturedAt: resp.capturedAt,
-          title: resp.title,
-          items: (resp as { items?: ArticleItem[] }).items ?? [],
-        });
-      }
       return resp ?? { ok: false, error: 'no_response' };
     },
     [MessageType.GetContent]: async (_payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+      const tabId = await resolveTabId(undefined, sender.tab?.id);
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       return { payload: ctx ?? null };
     },
     [MessageType.RequestState]: async (payload, { sender, deps }) => {
-      const tabId = (payload as { tabId?: number } | undefined)?.tabId ?? sender.tab?.id;
+      const tabId = await resolveTabId(
+        (payload as { tabId?: number } | undefined)?.tabId,
+        sender.tab?.id
+      );
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
@@ -120,14 +135,14 @@ export function createController(deps: ControllerDeps): Controller {
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
     },
-    [MessageType.RetryWorkflow]: async (_payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+    [MessageType.RetryWorkflow]: async (payload, { sender, deps }) => {
+      const tabId = (payload as { tabId?: number } | undefined)?.tabId ?? sender.tab?.id;
       if (!tabId) return { ok: false, error: 'tab_missing' };
       await deps.workflow.retry(tabId);
       return { ok: true };
     },
-    [MessageType.RegenerateTitle]: async (_payload, { sender, deps }) => {
-      const tabId = sender.tab?.id;
+    [MessageType.RegenerateTitle]: async (payload, { sender, deps }) => {
+      const tabId = (payload as { tabId?: number } | undefined)?.tabId ?? sender.tab?.id;
       if (!tabId) return { ok: false, error: 'tab_missing' };
       await deps.workflow.regenerateTitle(tabId);
       const ctx = deps.store.getContext(tabId);
@@ -141,6 +156,7 @@ export function createController(deps: ControllerDeps): Controller {
     sender: chrome.runtime.MessageSender
   ): Promise<unknown> => {
     const handler = handlers[msg.type];
+    log('[bg] handle', msg.type, 'from tab', sender.tab?.id);
     if (!handler) {
       return { ok: false, error: 'unsupported' };
     }

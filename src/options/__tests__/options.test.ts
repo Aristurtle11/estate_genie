@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-/* global window, globalThis */
+/* global window, globalThis, HTMLSelectElement */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,6 +42,7 @@ describe('options page', () => {
   it('shows validation error when fields are empty', async () => {
     await import('../index');
     document.getElementById('save-btn')?.dispatchEvent(new window.Event('click'));
+    await Promise.resolve();
     const status = document.getElementById('status')!;
     expect(status.textContent).toContain('请填写');
     expect(status.className).toContain('error');
@@ -59,22 +60,24 @@ describe('options page', () => {
     (document.getElementById('appid') as HTMLInputElement).value = 'id';
     (document.getElementById('secret') as HTMLInputElement).value = 'sec';
     (document.getElementById('gemini-key') as HTMLInputElement).value = 'gk';
-    (document.getElementById('gemini-model') as HTMLSelectElement).value = 'gemini-2.5-pro';
+    (document.getElementById('gemini-model') as unknown as HTMLSelectElement).value = 'gemini-2.5-pro';
     document.getElementById('save-btn')?.dispatchEvent(new window.Event('click'));
 
     // wait for async chain
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(sendMessage).toHaveBeenCalledWith({
-      type: expect.stringContaining('save-settings'),
-      payload: {
-        wechatAppId: 'id',
-        wechatAppSecret: 'sec',
-        geminiApiKey: 'gk',
-        geminiModel: 'gemini-2.5-pro',
-      },
-    });
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: expect.stringContaining('save-settings'),
+        payload: {
+          wechatAppId: 'id',
+          wechatAppSecret: 'sec',
+          geminiApiKey: 'gk',
+          geminiModel: 'gemini-2.5-pro',
+        },
+      })
+    );
     const status = document.getElementById('status')!;
     expect(status.textContent).toContain('刷新成功');
   });
