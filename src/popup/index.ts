@@ -95,10 +95,14 @@ async function init() {
 
 function bindActions() {
   $('btn-retry')?.addEventListener('click', () => {
-    alert('重试功能后续接线');
+    chrome.runtime.sendMessage({ type: MessageType.RetryWorkflow }).catch(() => {
+      /* ignore */
+    });
   });
   $('btn-regenerate')?.addEventListener('click', () => {
-    alert('再生标题功能后续接线');
+    chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle }).catch(() => {
+      /* ignore */
+    });
   });
   $('btn-export')?.addEventListener('click', () => {
     alert('导出功能后续接线');

@@ -120,6 +120,20 @@ export function createController(deps: ControllerDeps): Controller {
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
     },
+    [MessageType.RetryWorkflow]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      if (!tabId) return { ok: false, error: 'tab_missing' };
+      await deps.workflow.retry(tabId);
+      return { ok: true };
+    },
+    [MessageType.RegenerateTitle]: async (_payload, { sender, deps }) => {
+      const tabId = sender.tab?.id;
+      if (!tabId) return { ok: false, error: 'tab_missing' };
+      await deps.workflow.regenerateTitle(tabId);
+      const ctx = deps.store.getContext(tabId);
+      if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
+      return { ok: true };
+    },
   };
 
   const handleMessage = async (

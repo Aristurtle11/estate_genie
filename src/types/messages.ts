@@ -18,6 +18,8 @@ export enum MessageType {
   SaveSettings = 'wash-articles/save-settings',
   OpenPopup = 'wash-articles/open-popup',
   RequestState = 'wash-articles/request-state',
+  RetryWorkflow = 'wash-articles/retry-workflow',
+  RegenerateTitle = 'wash-articles/regenerate-title',
   ContentUpdated = 'wash-articles/content-updated',
   HistoryUpdated = 'wash-articles/history-updated',
   SettingsUpdated = 'wash-articles/settings-updated',
