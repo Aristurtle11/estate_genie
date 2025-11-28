@@ -35,6 +35,19 @@
       .error {
         color: red;
       }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .row small {
+        color: #555;
+      }
+      .readonly {
+        font-family: monospace;
+        font-size: 13px;
+        color: #555;
+      }
     </style>
   </head>
   <body>
@@ -46,6 +59,12 @@
       <input id="secret" type="password" placeholder="请输入 WeChat AppSecret" />
       <button id="save-btn">保存并刷新 Token</button>
       <div class="status" id="status"></div>
+      <div class="row" style="margin-top:12px;">
+        <small>最近刷新：</small><span id="token-info" class="readonly">-</span>
+      </div>
+      <div class="row">
+        <small>过期时间：</small><span id="token-expire" class="readonly">-</span>
+      </div>
     </main>
     <script type="module" src="/src/options/index.ts"></script>
   </body>

@@ -1,30 +1,49 @@
+import type { SanitizedSettings } from '@/types/models';
+
 import { MessageType } from '@/types/messages';
 
-const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+const $input = (id: string) => document.getElementById(id) as HTMLInputElement;
+const $txt = (id: string) => document.getElementById(id) as HTMLElement | null;
 const statusEl = document.getElementById('status');
 
-function setStatus(text: string, isError = false) {
+const setStatus = (text: string, isError = false) => {
   if (!statusEl) return;
   statusEl.textContent = text;
   statusEl.className = `status ${isError ? 'error' : 'success'}`;
-}
+};
+
+const formatLocal = (iso?: string) => {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleString();
+};
+
+const showTokenMeta = (settings: SanitizedSettings) => {
+  const info = $txt('token-info');
+  const exp = $txt('token-expire');
+  if (info) info.textContent = formatLocal(settings.wechatUpdatedAt);
+  if (exp) exp.textContent = formatLocal(settings.wechatTokenExpiresAt);
+};
 
 async function loadSettings() {
   const resp = await chrome.runtime.sendMessage({ type: MessageType.GetSettings });
   if (resp?.settings) {
-    const { wechatAppId, wechatAppSecret } = resp.settings as Record<string, string | undefined>;
-    if (wechatAppId) $('appid').value = wechatAppId;
-    if (wechatAppSecret) $('secret').value = wechatAppSecret;
+    const s = resp.settings as SanitizedSettings & { wechatAppId?: string; wechatAppSecret?: string };
+    if (s.wechatAppId) $input('appid').value = s.wechatAppId;
+    if (s.wechatAppSecret) $input('secret').value = s.wechatAppSecret;
+    showTokenMeta(s);
   }
 }
 
 async function saveAndRefresh() {
-  const appid = $('appid').value.trim();
-  const secret = $('secret').value.trim();
+  const appid = $input('appid').value.trim();
+  const secret = $input('secret').value.trim();
   if (!appid || !secret) {
     setStatus('请填写 AppId 和 AppSecret', true);
     return;
   }
+  setStatus('保存中...');
   const saveResp = await chrome.runtime.sendMessage({
     type: MessageType.SaveSettings,
     payload: { wechatAppId: appid, wechatAppSecret: secret },
@@ -39,7 +58,9 @@ async function saveAndRefresh() {
     payload: { forceRefresh: true },
   });
   if (refreshResp?.ok) {
-    setStatus(`刷新成功，access_token=${refreshResp.accessToken ?? ''}`);
+    setStatus('刷新成功，Token 已更新');
+    // 再拉一次设置显示时间
+    await loadSettings();
   } else {
     setStatus(`刷新失败：${refreshResp?.error ?? 'unknown'}`, true);
   }
