@@ -35,9 +35,17 @@
 
 > 备注（2025-11-27）：本轮实现中仅保留与历史相关的类型和消息枚举，占位接口暂不落地实际存储与裁剪逻辑（HistoryStore/HistoryUpdated 等）。待后续确有需求再补齐，以免当前范围膨胀。
 
-## 阶段 7：UI 集成
-- Options：表单校验、密钥遮罩、token 刷新。
-- Popup：状态、重试、标题再生、导出。
+## 阶段 7：UI 集成（更新需求）
+- Options：
+  - 支持配置 Gemini：API Key 输入、模型选择（默认 gemini-2.5-pro，可选 gemini-2.5-flash）。
+  - WeChat 凭据表单校验、密钥遮罩、token 刷新时间/过期时间本地显示。
+- Popup：
+  - 增加“Extract”按钮：仅在用户点击后触发内容提取和工作流（不再自动开跑）。
+  - 显示中文标题和“再生标题”按钮（旁边放置），调用后台 regenerateTitle。
+  - 显示排版后的中文正文与图片，格式对齐 `docs/wechat_official/wechat_official_format_reference.md`（即与上传公众号草稿的排版一致）。
+  - 保留状态显示、重试、导出等按钮，导出后续接线。
+
+> 依赖提醒：需先确保准备/排版阶段能够产出翻译与 formatted.html，否则 Popup 仅能显示错误状态。
 
 ## 阶段 8：入口与 Manifest
 - 背景/内容/Popup/Options 接线；Manifest 权限/host_permissions/matches；web_accessible_resources。
