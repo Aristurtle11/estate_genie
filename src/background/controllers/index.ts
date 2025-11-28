@@ -76,19 +76,62 @@ export function createController(deps: ControllerDeps): Controller {
       if (!tabId) return { ok: false, error: 'tab_missing' };
       const p = payload as { sourceUrl: string; items: ArticleItem[]; capturedAt: string; title?: string };
       log('[bg] content-captured', { tabId, items: p.items.length, title: p.title });
-      await deps.workflow.start(tabId, p);
+      deps.store.updateContext(tabId, {
+        sourceUrl: p.sourceUrl,
+        items: p.items,
+        counts: {
+          paragraphs: p.items.filter((i) => i.kind === 'paragraph').length,
+          images: p.items.filter((i) => i.kind === 'image').length,
+          headings: p.items.filter((i) => i.kind === 'heading').length,
+        },
+        capturedAt: p.capturedAt,
+        title: p.title,
+        workflow: {
+          status: 'idle',
+          currentStep: 'extracting',
+          steps: {
+            extracting: { status: 'done' },
+            preparing: { status: 'pending' },
+            uploading: { status: 'pending' },
+            formatting: { status: 'pending' },
+            publishing: { status: 'pending' },
+            complete: { status: 'pending' },
+            unknown: { status: 'pending' },
+          },
+        },
+      });
+      // 缓存图片顺序
+      if (deps.imageCache && typeof deps.imageCache.setFromItems === 'function') {
+        deps.imageCache.setFromItems(tabId, p.items as ArticleItem[]);
+      }
       const ctx = deps.store.getContext(tabId);
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
     },
-    [MessageType.RunExtraction]: async (payload, { sender }) => {
+    [MessageType.RunExtraction]: async (payload, { sender, deps }) => {
       const tabId = await resolveTabId(
         (payload as { tabId?: number } | undefined)?.tabId,
         sender.tab?.id
       );
       if (!tabId) return { ok: false, error: 'tab_missing' };
-      const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
-      return resp ?? { ok: false, error: 'no_response' };
+      const ctx = deps.store.getContext(tabId);
+      if (!ctx || !ctx.items || ctx.items.length === 0) {
+        const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
+        if (!resp?.ok) return resp ?? { ok: false, error: 'no_response' };
+      }
+      const latest = deps.store.getContext(tabId);
+      if (latest && latest.items.length > 0) {
+        await deps.workflow.start(tabId, {
+          sourceUrl: latest.sourceUrl,
+          items: latest.items,
+          capturedAt: latest.capturedAt ?? new Date().toISOString(),
+          title: latest.title,
+        });
+        const updated = deps.store.getContext(tabId);
+        if (updated) broadcast(MessageType.ContentUpdated, { payload: updated });
+        return { ok: true };
+      }
+      return { ok: false, error: 'no_items' };
     },
     [MessageType.GetContent]: async (_payload, { sender, deps }) => {
       const tabId = await resolveTabId(undefined, sender.tab?.id);

@@ -43,3 +43,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   return false;
 });
+
+// Auto-extract on load so popup可以立即显示概要
+runExtraction();
