@@ -9,11 +9,13 @@ type State = {
   ctx: WorkflowContext | null;
   loading: boolean;
   error?: string;
+  originalTitle?: string | null;
 };
 
 const state: State = {
   ctx: null,
   loading: true,
+  originalTitle: null,
 };
 
 let port: chrome.runtime.Port | null = null;
@@ -117,7 +119,8 @@ function renderHeader(ctx: WorkflowContext | null) {
     renderStatusChip(undefined);
     return;
   }
-  setText('title-text', ctx.title || '(无标题)');
+  const headerTitle = state.originalTitle || ctx.title || '(无标题)';
+  setText('title-text', headerTitle);
   const wf = ctx.workflow;
   setText('status', wf?.message || (wf?.status === 'running' ? '处理中…' : wf?.status ?? '空闲'));
   setText('source-url', ctx.sourceUrl ? `来源：${ctx.sourceUrl}` : '来源：—');
@@ -245,6 +248,9 @@ function handleMessage(msg: any) {
       const payload = (msg.payload as { payload: WorkflowContext }).payload ?? msg.payload?.payload;
       if (payload) {
         state.ctx = payload;
+        if (!state.originalTitle && payload.title) {
+          state.originalTitle = payload.title;
+        }
         state.loading = false;
         state.error = undefined;
         renderAll();
@@ -277,6 +283,9 @@ async function requestState() {
     const resp = await chrome.runtime.sendMessage({ type: MessageType.GetContent });
     if (resp?.payload) {
       state.ctx = resp.payload as WorkflowContext;
+      if (!state.originalTitle && state.ctx?.title) {
+        state.originalTitle = state.ctx.title;
+      }
       state.error = undefined;
     }
   } catch (err) {
