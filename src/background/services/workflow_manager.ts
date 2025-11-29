@@ -203,9 +203,29 @@ export class WorkflowManager {
     if (!ctx) return false;
 
     try {
-      // Placeholder: actual upload will be wired; ensure cache normalized.
-      const normalized = this.deps.imageCache.get(tabId);
-      this.deps.store.updateContext(tabId, { wechatUploads: normalized, cachedImages: normalized });
+      const uploads = await this.uploadImages(tabId);
+      const uploadErrors = uploads.filter((img) => img.error);
+      const hasCover = uploads.some((img) => img.uploadStrategy === 'permanent' && img.mediaId);
+
+      if (uploadErrors.length) {
+        const msg = `图片上传失败：${uploadErrors[0].error}`;
+        this.deps.store.updateContext(tabId, { workflow: { ...ctx.workflow!, error: msg } });
+        this.markStep(tabId, 'uploading', 'error', msg);
+        this.setWorkflowStatus(tabId, 'error', 'uploading');
+        this.broadcastContext(tabId);
+        return false;
+      }
+
+      if (!hasCover) {
+        const msg = '封面图未上传成功，缺少 thumb_media_id';
+        this.deps.store.updateContext(tabId, { workflow: { ...ctx.workflow!, error: msg } });
+        this.markStep(tabId, 'uploading', 'error', msg);
+        this.setWorkflowStatus(tabId, 'error', 'uploading');
+        this.broadcastContext(tabId);
+        return false;
+      }
+
+      this.deps.store.updateContext(tabId, { wechatUploads: uploads, cachedImages: uploads });
       this.markStep(tabId, 'uploading', 'done');
       this.setWorkflowStatus(tabId, 'running', 'formatting');
       return true;
@@ -214,6 +234,70 @@ export class WorkflowManager {
       this.setWorkflowStatus(tabId, 'error', 'uploading');
       return false;
     }
+  }
+
+  /**
+   * Upload cover image as permanent material; other images via uploadImg.
+   * Returns merged ImageAsset list with remoteUrl/mediaId/errors populated.
+   */
+  private async uploadImages(tabId: number) {
+    const images = this.deps.imageCache.get(tabId);
+    if (!images.length) return images;
+
+    // assign strategy: first image as cover (permanent) unless already set; others buffer
+    const sorted = [...images].sort((a, b) => a.sequence - b.sequence);
+    const cover = sorted[0];
+    sorted.forEach((img, idx) => {
+      if (!img.uploadStrategy) {
+        img.uploadStrategy = idx === 0 ? 'permanent' : 'buffer';
+      }
+    });
+
+    const results: typeof images = [];
+    for (const img of sorted) {
+      try {
+        const blob = await this.toBlob(img);
+        const filename = this.deriveFilename(img.url, img.sequence);
+        if (img.uploadStrategy === 'permanent') {
+          const { mediaId, url } = await this.deps.wechat.uploadCoverImage(blob, filename);
+          results.push({ ...img, mediaId, remoteUrl: url, uploadedAt: new Date().toISOString() });
+        } else {
+          const remoteUrl = await this.deps.wechat.uploadArticleImage(blob, filename);
+          results.push({ ...img, remoteUrl, uploadedAt: new Date().toISOString() });
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'upload_failed';
+        results.push({ ...img, error: msg });
+      }
+    }
+
+    return this.deps.imageCache.mergeUploads(tabId, results);
+  }
+
+  private async toBlob(img: WorkflowContext['cachedImages'][number]): Promise<Blob> {
+    if (img.dataUrl) {
+      const base64 = img.dataUrl.split(',')[1] || img.dataUrl;
+      const bin = atob(base64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr.buffer], { type: img.mimeType || 'image/jpeg' });
+    }
+    if (!img.url) throw new Error('missing_image_url');
+    const resp = await fetch(img.url);
+    if (!resp.ok) throw new Error(`fetch_image_failed_${resp.status}`);
+    const buf = await resp.arrayBuffer();
+    return new Blob([buf], { type: resp.headers.get('content-type') || img.mimeType || 'image/jpeg' });
+  }
+
+  private deriveFilename(url: string, sequence: number): string {
+    try {
+      const u = new URL(url);
+      const name = u.pathname.split('/').filter(Boolean).pop();
+      if (name) return name.split('?')[0];
+    } catch (_) {
+      /* ignore */
+    }
+    return `image-${sequence}.jpg`;
   }
 
   private async runFormatting(tabId: number): Promise<boolean> {
@@ -246,21 +330,26 @@ export class WorkflowManager {
     if (!ctx?.formatted) return false;
 
     try {
+      const cover = (ctx.wechatUploads ?? []).find((img) => img.uploadStrategy === 'permanent' && img.mediaId);
+      if (!cover?.mediaId) {
+        const errMsg = '缺少封面 thumb_media_id，无法创建草稿';
+        this.markStep(tabId, 'publishing', 'error', errMsg);
+        this.setWorkflowStatus(tabId, 'error', 'publishing');
+        return false;
+      }
       // Minimal viable payload; cover image/mediaId should be set before real call.
       const payload = {
         articles: [
           {
             title: ctx.title ?? '未命名',
             content: ctx.formatted.html,
-            thumb_media_id: ctx.wechatDraft?.payload?.articles?.[0]?.thumb_media_id ?? '',
+            thumb_media_id: cover.mediaId,
           },
         ],
       };
       // If required data missing, skip actual API call to avoid hard failure.
-      if (payload.articles[0].thumb_media_id) {
-        const draft = await this.deps.wechat.createDraft(payload);
-        this.deps.store.updateContext(tabId, { wechatDraft: { media_id: draft.mediaId, payload } });
-      }
+      const draft = await this.deps.wechat.createDraft(payload);
+      this.deps.store.updateContext(tabId, { wechatDraft: { media_id: draft.mediaId, payload } });
       this.markStep(tabId, 'publishing', 'done');
       this.setWorkflowStatus(tabId, 'success', 'complete');
       return true;

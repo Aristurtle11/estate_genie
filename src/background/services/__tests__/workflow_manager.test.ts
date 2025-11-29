@@ -28,8 +28,8 @@ const makeManager = (overrides?: Partial<WorkflowManager['deps']>) => {
     regenerateTitle: vi.fn().mockResolvedValue({ title: '再生标题', history: [] }),
   };
   const wechat = {
-    uploadCoverImage: vi.fn(),
-    uploadArticleImage: vi.fn(),
+    uploadCoverImage: vi.fn().mockResolvedValue({ mediaId: 'mid-cover', url: 'https://cdn/cover.jpg' }),
+    uploadArticleImage: vi.fn().mockResolvedValue('https://cdn/img.jpg'),
     createDraft: vi.fn().mockResolvedValue({ mediaId: 'mid' }),
     updateDraftTitle: vi.fn(),
   };
@@ -62,6 +62,7 @@ const getWorkflow = (ctx: WorkflowContext | undefined) => ({
 describe('WorkflowManager', () => {
   it('runs happy path to complete', async () => {
     const { manager, store, broadcast } = makeManager();
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(8), headers: { get: () => 'image/jpeg' } });
     const ctx = await manager.start(1, { sourceUrl: 'https://x', items });
     const wf = getWorkflow(ctx);
     expect(wf.status).toBe('success');
