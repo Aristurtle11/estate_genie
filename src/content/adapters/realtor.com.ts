@@ -3,6 +3,7 @@
 /* eslint-disable no-undef */
 /* eslint-env browser */
 import { ArticleItem, HeadingItem, ImageItem } from '@/types/models';
+import { injectSponsorAndCard } from '@/content/injectors/sponsor';
 
 const getAttr = (el: Element, names: string[]) => {
   for (const name of names) {
@@ -288,5 +289,5 @@ export function extract(document: Document, url: string): ArticleItem[] {
     } as ImageItem);
   });
 
-  return ensureSponsorAndCard(items);
+  return injectSponsorAndCard(items);
 }
