@@ -25,11 +25,17 @@ export interface IWeChatService {
 export type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export class WeChatService implements IWeChatService {
+  private readonly fetchImpl: FetchFn;
+
   constructor(
     private readonly getToken: () => Promise<string | null>,
     private readonly refreshToken: () => Promise<string | null>,
-    private readonly fetchImpl: FetchFn = fetch
-  ) {}
+    fetchImpl: FetchFn = fetch
+  ) {
+    // bind to globalThis to avoid "Illegal invocation" when stored and called later
+    this.fetchImpl = (input: RequestInfo | URL, init?: RequestInit) =>
+      fetchImpl.call(globalThis, input as any, init);
+  }
 
   private async callWechat<T>(
     buildUrl: (token: string) => string,
