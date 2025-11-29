@@ -1,7 +1,7 @@
 /* eslint-env browser */
-/* global setTimeout, alert, console */
+/* global setTimeout, alert */
 
-import type { WorkflowContext } from '@/types/models';
+import type { WorkflowContext, WorkflowStep } from '@/types/models';
 
 import { MessageType } from '@/types/messages';
 
@@ -20,50 +20,241 @@ let port: chrome.runtime.Port | null = null;
 
 const $ = (id: string) => document.getElementById(id);
 
-function render() {
-  const titleEl = $('title-text');
-  const statusEl = $('status');
-  const countsEl = $('counts');
-  const stepEl = $('step');
-  const errorEl = $('error');
-  const loadingEl = $('loading');
+const STEP_ORDER: WorkflowStep[] = [
+  'extracting',
+  'preparing',
+  'uploading',
+  'formatting',
+  'publishing',
+  'complete',
+];
 
-  if (!titleEl || !statusEl || !countsEl || !stepEl || !errorEl || !loadingEl) return;
-
-  loadingEl.style.display = state.loading ? 'block' : 'none';
-
-  if (state.error) {
-    errorEl.textContent = state.error;
-    errorEl.style.display = 'block';
-  } else {
-    errorEl.style.display = 'none';
-  }
-
-  if (!state.ctx) {
-    titleEl.textContent = '暂无内容';
-    statusEl.textContent = '未连接或不在支持页面';
-    countsEl.textContent = '';
-    stepEl.textContent = '';
-    return;
-  }
-
-  const ctx = state.ctx;
-  titleEl.textContent = ctx.title || '(无标题)';
-  statusEl.textContent = ctx.workflow?.status ?? 'idle';
-  countsEl.textContent = `段落: ${ctx.counts.paragraphs} | 图片: ${ctx.counts.images} | 小标题: ${ctx.counts.headings}`;
-  stepEl.textContent = `当前步骤: ${ctx.workflow?.currentStep ?? 'unknown'}`;
+function formatDate(value?: string) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString();
 }
 
-function handleMessage(msg: unknown) {
+function setText(id: string, text: string) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+function setVisibility(id: string, visible: boolean) {
+  const el = $(id);
+  if (!el) return;
+  el.classList.toggle('hidden', !visible);
+}
+
+function renderStatusChip(status: WorkflowContext['workflow'] | undefined) {
+  const chip = $('status-chip');
+  if (!chip) return;
+  const classList = ['pill'];
+  const labelMap: Record<string, string> = {
+    idle: '空闲',
+    running: '处理中',
+    success: '完成',
+    error: '失败',
+  };
+  const s = status?.status ?? 'idle';
+  classList.push(s === 'running' ? 'running' : s === 'success' ? 'done' : s === 'error' ? 'error' : 'idle');
+  chip.className = classList.join(' ');
+  chip.textContent = labelMap[s] ?? '空闲';
+}
+
+function renderSteps(ctx: WorkflowContext | null) {
+  const container = $('steps');
+  const label = $('step-label');
+  if (!container || !label) return;
+  container.innerHTML = '';
+  if (!ctx?.workflow) {
+    label.textContent = '等待开始';
+    return;
+  }
+  label.textContent = ctx.workflow.currentStep ? `当前：${ctx.workflow.currentStep}` : '处理中';
+  STEP_ORDER.forEach((step) => {
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    const status = ctx.workflow?.steps?.[step]?.status ?? 'pending';
+    pill.classList.add(status === 'running' ? 'running' : status === 'done' ? 'done' : status === 'error' ? 'error' : 'idle');
+    const textMap: Record<WorkflowStep, string> = {
+      extracting: '提取',
+      preparing: '整理',
+      uploading: '上传',
+      formatting: '排版',
+      publishing: '发布',
+      complete: '完成',
+      unknown: '未知',
+    };
+    pill.textContent = textMap[step];
+    container.appendChild(pill);
+  });
+}
+
+function renderErrorBar(ctx: WorkflowContext | null) {
+  const bar = $('error-bar');
+  if (!bar) return;
+  const workflowError = ctx?.workflow?.error;
+  const translationError = ctx?.translation?.status === 'error' ? ctx.translation.error : undefined;
+  const titleError = ctx?.titleTask?.status === 'error' ? ctx.titleTask.error : undefined;
+  const err = workflowError || translationError || titleError || state.error;
+  if (err) {
+    bar.textContent = err;
+    bar.classList.remove('hidden');
+  } else {
+    bar.classList.add('hidden');
+  }
+}
+
+function renderHeader(ctx: WorkflowContext | null) {
+  if (!ctx) {
+    setText('title-text', '(无标题)');
+    setText('status', '未连接或不在支持页面');
+    setText('source-url', '来源：—');
+    setText('capture-time', '采集时间：—');
+    setText('counts', '段落 0 · 小标题 0 · 图片 0');
+    renderStatusChip(undefined);
+    return;
+  }
+  setText('title-text', ctx.title || '(无标题)');
+  const wf = ctx.workflow;
+  setText('status', wf?.message || (wf?.status === 'running' ? '处理中…' : wf?.status ?? '空闲'));
+  setText('source-url', ctx.sourceUrl ? `来源：${ctx.sourceUrl}` : '来源：—');
+  setText('capture-time', ctx.capturedAt ? `采集时间：${formatDate(ctx.capturedAt)}` : '采集时间：—');
+  const c = ctx.counts || { paragraphs: 0, headings: 0, images: 0 };
+  setText('counts', `段落 ${c.paragraphs} · 小标题 ${c.headings} · 图片 ${c.images}`);
+  renderStatusChip(wf);
+}
+
+function renderTitle(ctx: WorkflowContext | null) {
+  const input = $('title-input') as HTMLInputElement | null;
+  const statusEl = $('title-status');
+  const copyBtn = $('btn-copy-title') as HTMLButtonElement | null;
+  const regenBtn = $('btn-regenerate') as HTMLButtonElement | null;
+  if (!input || !statusEl || !copyBtn || !regenBtn) return;
+  const t = ctx?.titleTask;
+  if (!t) {
+    input.value = '';
+    statusEl.textContent = '尚未生成';
+    copyBtn.disabled = true;
+    regenBtn.disabled = state.loading;
+    return;
+  }
+  input.value = t.text || '';
+  if (t.status === 'working') statusEl.textContent = '标题生成中…';
+  else if (t.status === 'error') statusEl.textContent = `标题生成失败：${t.error ?? '未知错误'}`;
+  else if (t.warning) statusEl.textContent = `已生成（提示：${t.warning}）`;
+  else statusEl.textContent = t.updatedAt ? `标题已生成：${formatDate(t.updatedAt)}` : '标题已生成';
+
+  const hasTitle = Boolean(input.value.trim());
+  copyBtn.disabled = !hasTitle || t.status === 'working';
+  regenBtn.disabled = state.loading || t.status === 'working';
+}
+
+function renderTranslation(ctx: WorkflowContext | null) {
+  const statusEl = $('translation-status');
+  const textEl = $('translation-text') as HTMLTextAreaElement | null;
+  if (!statusEl || !textEl) return;
+  const tr = ctx?.translation;
+  if (!tr) {
+    statusEl.textContent = '尚未开始';
+    textEl.value = '';
+    return;
+  }
+  if (tr.status === 'working') statusEl.textContent = '正文整理中…';
+  else if (tr.status === 'error') statusEl.textContent = `整理失败：${tr.error ?? '未知错误'}`;
+  else statusEl.textContent = tr.updatedAt ? `整理完成：${formatDate(tr.updatedAt)}` : '整理完成';
+  textEl.value = tr.text || '';
+}
+
+function renderFormatted(ctx: WorkflowContext | null) {
+  const statusEl = $('formatted-status');
+  const preview = $('formatted-preview');
+  const copyHtml = $('btn-copy-html') as HTMLButtonElement | null;
+  const copyMd = $('btn-copy-md') as HTMLButtonElement | null;
+  const dlHtml = $('btn-download-html') as HTMLButtonElement | null;
+  const dlMd = $('btn-download-md') as HTMLButtonElement | null;
+  const grid = $('image-grid');
+  if (!statusEl || !preview || !copyHtml || !copyMd || !dlHtml || !dlMd || !grid) return;
+  const formatted = ctx?.formatted;
+  if (!formatted || !formatted.html) {
+    statusEl.textContent = ctx?.translation?.status === 'working' ? '等待正文整理完成' : '暂无排版结果';
+    preview.innerHTML = '暂无排版结果';
+    copyHtml.disabled = true;
+    copyMd.disabled = true;
+    dlHtml.disabled = true;
+    dlMd.disabled = true;
+  } else {
+    statusEl.textContent = formatted.updatedAt ? `排版完成：${formatDate(formatted.updatedAt)}` : '排版完成';
+    preview.innerHTML = formatted.html;
+    copyHtml.disabled = false;
+    dlHtml.disabled = false;
+    copyMd.disabled = !formatted.markdown;
+    dlMd.disabled = !formatted.markdown;
+  }
+  // images
+  grid.innerHTML = '';
+  const images = ctx?.wechatUploads?.length ? ctx.wechatUploads : ctx?.cachedImages ?? [];
+  images.forEach((img) => {
+    const box = document.createElement('div');
+    box.className = 'img-box';
+    const src = img.remoteUrl || img.dataUrl || img.localSrc || img.url;
+    if (img.error) {
+      const span = document.createElement('div');
+      span.className = 'error';
+      span.textContent = '失败';
+      box.appendChild(span);
+    } else if (src) {
+      const imageEl = document.createElement('img');
+      imageEl.src = src;
+      imageEl.alt = img.alt ?? '';
+      box.appendChild(imageEl);
+    }
+    grid.appendChild(box);
+  });
+}
+
+function renderButtons(ctx: WorkflowContext | null) {
+  const extract = $('btn-extract') as HTMLButtonElement | null;
+  const retry = $('btn-retry') as HTMLButtonElement | null;
+  const exportBtn = $('btn-export') as HTMLButtonElement | null;
+  if (!extract || !retry || !exportBtn) return;
+  const running = ctx?.workflow?.status === 'running' || state.loading;
+  extract.disabled = running;
+  retry.disabled = state.loading;
+  exportBtn.disabled = !ctx || state.loading;
+}
+
+function renderAll() {
+  renderHeader(state.ctx);
+  renderSteps(state.ctx);
+  renderErrorBar(state.ctx);
+  renderTitle(state.ctx);
+  renderTranslation(state.ctx);
+  renderFormatted(state.ctx);
+  renderButtons(state.ctx);
+}
+
+function handleMessage(msg: any) {
   if (!msg?.type) return;
-  if (typeof console !== 'undefined') console.log('[popup] recv', msg.type, msg.payload);
   switch (msg.type) {
     case MessageType.ContentUpdated:
     case MessageType.TranslationUpdated:
-      state.ctx = (msg.payload as { payload: WorkflowContext }).payload;
-      state.loading = false;
-      render();
+    case MessageType.FormattedUpdated: {
+      const payload = (msg.payload as { payload: WorkflowContext }).payload ?? msg.payload?.payload;
+      if (payload) {
+        state.ctx = payload;
+        state.loading = false;
+        state.error = undefined;
+        renderAll();
+      }
       break;
+    }
+    case MessageType.SettingsUpdated: {
+      // no-op for now
+      break;
+    }
     default:
       break;
   }
@@ -74,63 +265,127 @@ function connectPort() {
   port.onMessage.addListener(handleMessage);
   port.onDisconnect.addListener(() => {
     port = null;
-    // try once to reconnect
     setTimeout(() => {
       if (!port) connectPort();
     }, 500);
   });
 }
 
-async function init() {
-  connectPort();
-  state.loading = true;
-  render();
-
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const tabId = tab?.id;
-  await chrome.runtime.sendMessage({
-    type: MessageType.RequestState,
-    payload: { tabId },
-  });
+async function requestState() {
+  try {
+    await chrome.runtime.sendMessage({ type: MessageType.RequestState });
+    const resp = await chrome.runtime.sendMessage({ type: MessageType.GetContent });
+    if (resp?.payload) {
+      state.ctx = resp.payload as WorkflowContext;
+      state.error = undefined;
+    }
+  } catch (err) {
+    state.error = (err as Error)?.message ?? String(err);
+  } finally {
+    state.loading = false;
+    renderAll();
+  }
 }
 
 function bindActions() {
-  $('btn-extract')?.addEventListener('click', async () => {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tabId = tab?.id;
+  const extract = $('btn-extract');
+  const retry = $('btn-retry');
+  const regen = $('btn-regenerate');
+  const copyTitle = $('btn-copy-title');
+  const copyHtml = $('btn-copy-html');
+  const copyMd = $('btn-copy-md');
+  const dlHtml = $('btn-download-html');
+  const dlMd = $('btn-download-md');
+  const exportBtn = $('btn-export');
+  const optionsBtn = $('btn-options');
+
+  extract?.addEventListener('click', async () => {
     state.loading = true;
-    render();
-    chrome.runtime
-      .sendMessage({ type: MessageType.RunExtraction, payload: { tabId } })
-      .catch((err) => {
-        state.error = err?.message ?? String(err);
-        state.loading = false;
-        render();
-      });
+    renderButtons(state.ctx);
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      await chrome.runtime.sendMessage({ type: MessageType.RunExtraction, payload: { tabId: tab?.id } });
+    } catch (err) {
+      state.error = (err as Error)?.message ?? String(err);
+      state.loading = false;
+      renderAll();
+    }
   });
-  $('btn-retry')?.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ type: MessageType.RetryWorkflow }).catch(() => {
-      /* ignore */
-    });
+
+  retry?.addEventListener('click', async () => {
+    state.loading = true;
+    renderButtons(state.ctx);
+    try {
+      await chrome.runtime.sendMessage({ type: MessageType.RetryWorkflow });
+    } catch (err) {
+      state.error = (err as Error)?.message ?? String(err);
+      state.loading = false;
+      renderAll();
+    }
   });
-  $('btn-regenerate')?.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle }).catch(() => {
-      /* ignore */
-    });
+
+  regen?.addEventListener('click', async () => {
+    regen.setAttribute('disabled', 'true');
+    try {
+      await chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle });
+    } finally {
+      regen.removeAttribute('disabled');
+    }
   });
-  $('btn-export')?.addEventListener('click', () => {
-    alert('导出功能后续接线');
+
+  copyTitle?.addEventListener('click', async () => {
+    const input = $('title-input') as HTMLInputElement | null;
+    if (!input?.value.trim()) return;
+    await navigator.clipboard.writeText(input.value.trim());
   });
-  $('btn-options')?.addEventListener('click', () => {
+
+  copyHtml?.addEventListener('click', async () => {
+    const html = state.ctx?.formatted?.html;
+    if (!html) return;
+    await navigator.clipboard.writeText(html);
+  });
+
+  copyMd?.addEventListener('click', async () => {
+    const md = state.ctx?.formatted?.markdown;
+    if (!md) return;
+    await navigator.clipboard.writeText(md);
+  });
+
+  dlHtml?.addEventListener('click', () => triggerDownload('html'));
+  dlMd?.addEventListener('click', () => triggerDownload('markdown'));
+
+  exportBtn?.addEventListener('click', () => {
+    const src = state.ctx?.sourceUrl;
+    if (!src) return;
+    chrome.runtime.sendMessage({ type: MessageType.ExportEntry, payload: { sourceUrl: src, format: 'json' } });
+  });
+
+  optionsBtn?.addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function triggerDownload(format: 'html' | 'markdown') {
+  const src = state.ctx?.sourceUrl;
+  if (!src) return alert('暂无可导出的页面数据');
+  chrome.runtime.sendMessage(
+    { type: MessageType.DownloadFormatted, payload: { sourceUrl: src, format } },
+    (response) => {
+      if (chrome.runtime.lastError) {
+        alert(`导出失败：${chrome.runtime.lastError.message}`);
+        return;
+      }
+      if (!response?.ok) {
+        alert(`导出失败：${response?.error ?? '未知错误'}`);
+      }
+    },
+  );
+}
+
+function init() {
   bindActions();
-  init().catch((err) => {
-    state.error = err?.message ?? String(err);
-    state.loading = false;
-    render();
-  });
-});
+  connectPort();
+  requestState();
+}
+
+document.addEventListener('DOMContentLoaded', init);
