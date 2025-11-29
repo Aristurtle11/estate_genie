@@ -67,4 +67,3 @@ export function injectSponsorAndCard(items: ArticleItem[]): ArticleItem[] {
 
   return list;
 }
-

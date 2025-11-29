@@ -365,7 +365,11 @@ export class WorkflowManager {
       .map((item) => {
         if (item.kind === 'heading') return `${'#'.repeat(item.level)} ${item.text}`;
         if (item.kind === 'paragraph') return item.text;
-        if (item.kind === 'image') return `![${item.alt ?? ''}](${item.url})`;
+        if (item.kind === 'image') {
+          // 名片图仅用于推广区块，不参与正文翻译/排版
+          if ((item as any).isBusinessCard) return '';
+          return `![${item.alt ?? ''}](${item.url})`;
+        }
         return '';
       })
       .join('\n\n');

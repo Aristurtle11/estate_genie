@@ -8,14 +8,39 @@ export interface IFormatterService {
   ): { html: string; markdown: string | null };
 }
 
-const BUSINESS_CARD_HTML = `
-<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-top:16px;box-shadow:0 2px 6px rgba(0,0,0,0.08);">
-  <h3 style="margin:0 0 8px 0;font-size:18px;color:#0f172a;">刘云飞 注册房地产经纪人</h3>
-  <p style="margin:4px 0;color:#334155;">资质：多年地产交易经验，擅长北美置业与投资。</p>
-  <p style="margin:4px 0;color:#334155;">优势：熟悉学区、税务、贷款流程，提供一站式服务。</p>
-  <p style="margin:4px 0;color:#334155;">服务：买卖房屋、投资咨询、贷款协助、过户支持。</p>
-</div>
-`;
+const BUSINESS_WRAPPER_STYLE = [
+  'margin:48px 0 0',
+  'padding:32px 24px',
+  'border-top:1px solid #e2e8f0',
+  'background:#f9fafc',
+  'border-radius:16px',
+].join(';');
+
+const BUSINESS_TEXT_STYLE = [
+  'font-size:16px',
+  'line-height:1.8',
+  'color:#1f2937',
+  'margin:16px 0',
+  'text-align:left',
+].join(';');
+
+const BUSINESS_CENTER_TITLE_STYLE = [
+  'font-size:16px',
+  'line-height:1.8',
+  'color:#1f2937',
+  'margin:16px 0',
+  'text-align:center',
+  'font-weight:600',
+].join(';');
+
+const BUSINESS_IMAGE_STYLE = [
+  'display:block',
+  'max-width:420px',
+  'width:80%',
+  'margin:0 auto',
+  'border-radius:12px',
+  'box-shadow:0 12px 30px rgba(15,23,42,0.18)',
+].join(';');
 
 export class FormatterService implements IFormatterService {
   format(
@@ -26,8 +51,9 @@ export class FormatterService implements IFormatterService {
     const markdown = translatedText || '';
     let html = markdownToHtml(markdown);
 
-    // Replace original URLs with uploaded URLs / dataUrls.
+    // Replace original URLs with uploaded URLs / dataUrls (skip business card to avoid duplicate render in body)
     images.forEach((img, originalUrl) => {
+      if (img.isBusinessCard) return;
       const replacement =
         img.remoteUrl ?? img.localSrc ?? img.dataUrl ?? img.mediaId ?? img.url ?? originalUrl;
       if (replacement && originalUrl) {
@@ -36,10 +62,7 @@ export class FormatterService implements IFormatterService {
     });
 
     // Append business card block if present
-    const hasBusinessCard = Array.from(images.values()).some((img) => img.isBusinessCard);
-    if (hasBusinessCard) {
-      html += BUSINESS_CARD_HTML;
-    }
+    html += renderBusinessCardSection(Array.from(images.values()));
 
     // 微信公众号不允许 <style> 块，忽略外部样式参数，确保输出只含内联样式
     void styles;
@@ -118,6 +141,41 @@ function markdownToHtml(md: string): string {
   }
 
   return out.join('\n');
+}
+
+function renderBusinessCardSection(images: ImageAsset[]): string {
+  const card = images.find((img) => img.isBusinessCard);
+  if (!card) return '';
+  const imgSrc = escapeHtml(card.remoteUrl || card.url || card.dataUrl || '');
+  const imageBlock = `<div style="margin:40px 0 16px;text-align:center;"><img src="${imgSrc}" style="${BUSINESS_IMAGE_STYLE}" /></div>`;
+  const title = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">刘云飞 注册房地产经纪人</p>`;
+  const credentialTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【专业资质】</p>`;
+  const credentialText = `<p style="${BUSINESS_TEXT_STYLE}">佛罗里达州MLS认证会员 • 美国房地产经纪人协会（NAR）认证会员 • 奥兰多迪士尼区房地产委员会（OCAR）核心成员</p>`;
+  const advantageTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【核心优势】</p>`;
+  const advantages = [
+    {
+      label: '以数据驱动决策',
+      text: '依托MLS实时交易数据库，提供深度市场趋势分析及智能化定价策略。',
+    },
+    {
+      label: '以专业创造价值',
+      text: '运用结构化谈判体系与风险管控模型，实现客户资产优化配置。',
+    },
+    {
+      label: '以诚信铸就口碑',
+      text: '恪守NAR职业道德准则，建立全透明化服务流程，全程法律文件备案可溯。',
+    },
+  ]
+    .map(
+      ({ label, text }) =>
+        `<p style="${BUSINESS_TEXT_STYLE}"><span style="text-decoration:underline;font-weight:600;">${escapeHtml(label)}</span>：${escapeHtml(text)}</p>`
+    )
+    .join('\n');
+  const scopeTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【服务范畴】</p>`;
+  const scopeText = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">住宅买卖 | 土地投资 | 房屋租赁管理 | 商业地产买卖</p>`;
+  const closing = `<p style="${BUSINESS_TEXT_STYLE};font-weight:700;">深耕一城，精研一事。我们以二十年在地沉淀，为每位客户构建定制化房地产解决方案。</p>`;
+
+  return `\n<div style="${BUSINESS_WRAPPER_STYLE}">\n${imageBlock}\n${title}\n${credentialTitle}\n${credentialText}\n${advantageTitle}\n${advantages}\n${scopeTitle}\n${scopeText}\n${closing}\n</div>`;
 }
 
 function inlineFormat(text: string): string {
