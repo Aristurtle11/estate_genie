@@ -28,11 +28,116 @@ function pickMainColumn(root: Element): Element {
   return best;
 }
 
+function stripHtml(html: string): string {
+  if (!html) return '';
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return doc.body.textContent?.trim() ?? '';
+  }
+  // Fallback for non-browser (tests)
+  return html.replace(/<[^>]+>/g, '').trim();
+}
+
+function extractFromNextData(document: Document): ArticleItem[] | null {
+  const scripts = Array.from(document.querySelectorAll('script')).map((s) => s.textContent || '');
+  const findBlocks = (o: any): any[] | null => {
+    if (!o || typeof o !== 'object') return null;
+    if (Array.isArray(o)) {
+      for (const v of o) {
+        const r = findBlocks(v);
+        if (r) return r;
+      }
+      return null;
+    }
+    if (o.editorBlocks) return o.editorBlocks as any[];
+    for (const k of Object.keys(o)) {
+      const r = findBlocks(o[k]);
+      if (r) return r;
+    }
+    return null;
+  };
+
+  let bestBlocks: any[] | null = null;
+
+  scripts
+    .filter((t) => t.includes('editorBlocks'))
+    .forEach((target) => {
+      const idx = target.indexOf('{"props"');
+      if (idx < 0) return;
+      const jsonStr = target.slice(idx);
+      let parsed: any;
+      for (let i = jsonStr.length; i > 0; i -= 1) {
+        try {
+          parsed = JSON.parse(jsonStr.slice(0, i));
+          break;
+        } catch (e) {
+          /* continue */
+        }
+      }
+      if (!parsed) return;
+      const blocks = findBlocks(parsed);
+      if (Array.isArray(blocks) && blocks.length) {
+        if (!bestBlocks || blocks.length > bestBlocks.length) {
+          bestBlocks = blocks;
+        }
+      }
+    });
+
+  if (!bestBlocks) return null;
+
+  const items: ArticleItem[] = [];
+  let imgSeq = 1;
+  let paraIdx = 0;
+
+  bestBlocks.forEach((b) => {
+    switch (b.__typename) {
+      case 'CoreHeading': {
+        const text = stripHtml(b.renderedHtml || b.attributes?.content || '');
+        if (!text) break;
+        const level: HeadingItem['level'] = (Number(b.attributes?.level) as any) || 2;
+        items.push({ kind: 'heading', level: (level < 2 || level > 4 ? 2 : level) as any, text });
+        break;
+      }
+      case 'CoreParagraph': {
+        const text = stripHtml(b.renderedHtml || b.attributes?.content || '');
+        if (!text) break;
+        paraIdx += 1;
+        items.push({ kind: 'paragraph', index: paraIdx, text });
+        break;
+      }
+      case 'CoreImage': {
+        const src = b.attributes?.src || '';
+        if (!src) break;
+        const alt = b.attributes?.alt || undefined;
+        const caption = stripHtml(b.attributes?.caption || b.renderedHtml || '') || undefined;
+        const credit = typeof b.imageCredit === 'string' ? b.imageCredit.trim() : undefined;
+        items.push({
+          kind: 'image',
+          sequence: imgSeq++,
+          url: src,
+          alt,
+          caption,
+          credit,
+          uploadStrategy: imgSeq === 2 ? 'permanent' : 'buffer',
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  });
+
+  return items.length ? items : null;
+}
+
 export function extract(document: Document, url: string): ArticleItem[] {
   void url; // currently unused
-  const items: ArticleItem[] = [];
-  let imageSeq = 1;
-  const seenSrc = new Set<string>();
+  const nextItems = extractFromNextData(document) ?? [];
+  const items: ArticleItem[] = [...nextItems];
+  let imageSeq = items.filter((i) => i.kind === 'image').length + 1;
+  const seenSrc = new Set<string>(
+    items.filter((i): i is ImageItem => i.kind === 'image').map((i) => i.url)
+  );
 
   const root =
     document.querySelector('#main-content') ||
@@ -44,13 +149,15 @@ export function extract(document: Document, url: string): ArticleItem[] {
   const main = pickMainColumn(root);
 
   // Hero image
-  const heroImg = main.querySelector('[data-testid="article-hero-featured-image"] img') ||
-    document.querySelector('[data-testid="article-hero-featured-image"] img');
+  const heroImg =
+    main.querySelector('[data-testid="article-hero-featured-image"] img') ||
+    root.querySelector('[data-testid="article-hero-featured-image"] img') ||
+    root.querySelector('img[data-testid="picture-img"]');
   const heroSrc = heroImg ? getAttr(heroImg, ['data-src', 'src']) : null;
-  if (heroImg && heroSrc) {
-    items.push({
+  if (heroImg && heroSrc && !seenSrc.has(heroSrc)) {
+    items.unshift({
       kind: 'image',
-      sequence: imageSeq++,
+      sequence: 1,
       url: heroSrc,
       alt: heroImg.getAttribute('alt') || undefined,
       uploadStrategy: 'permanent',
@@ -85,8 +192,21 @@ export function extract(document: Document, url: string): ArticleItem[] {
     items.push({ kind: 'paragraph', text, index: idx });
   });
 
-  // Inline images
-  const inlineImgs = Array.from(main.querySelectorAll('figure img, img[data-testid="picture-img"]'));
+  // Inline images：在正文区域内全局抓取，同时排除明显的侧栏/广告容器
+  const isInSidebar = (el: Element) => {
+    const sideKeywords = ['sidebar', 'related', 'editor', 'rail', 'ads', 'newsletter'];
+    let node: Element | null = el;
+    while (node && node !== main && node !== document.body) {
+      const cls = Array.from(node.classList).join(' ').toLowerCase();
+      if (sideKeywords.some((k) => cls.includes(k))) return true;
+      node = node.parentElement;
+    }
+    return false;
+  };
+
+  const inlineImgs = Array.from(
+    root.querySelectorAll('figure img, img[data-testid="picture-img"], img[src*="rdcpix.com"]')
+  ).filter((img) => !isInSidebar(img));
   inlineImgs.forEach((img) => {
     const src = getAttr(img, ['data-src', 'src']);
     if (!src || seenSrc.has(src)) return;
