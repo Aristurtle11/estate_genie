@@ -168,10 +168,19 @@ export class WorkflowManager {
 
     try {
       const markdown = this.itemsToMarkdown(ctx.items);
-      const translated = await this.deps.translator.translateArticle(markdown);
-      const { title, history } = await this.deps.translator.startTitleGeneration(markdown);
+      const fallbackTitle = ctx.title ?? '未命名';
+      const translationResult = await this.deps.translator.translateArticle({
+        markdownContent: markdown,
+        sourceUrl: ctx.sourceUrl,
+        fallbackTitle,
+      });
+      const { title, history } = await this.deps.translator.startTitleGeneration({
+        conversation: translationResult.conversation,
+        sourceUrl: ctx.sourceUrl,
+        fallbackTitle,
+      });
       this.deps.store.updateContext(tabId, {
-        translation: { status: 'done', text: translated, updatedAt: new Date().toISOString() },
+        translation: { status: 'done', text: translationResult.text, updatedAt: new Date().toISOString() },
         titleTask: { status: 'done', text: title, updatedAt: new Date().toISOString() },
         titleSession: { history, originalContentSample: markdown.slice(0, 500) },
         title,
@@ -180,7 +189,9 @@ export class WorkflowManager {
       this.setWorkflowStatus(tabId, 'running', 'uploading');
       return true;
     } catch (err) {
-      this.markStep(tabId, 'preparing', 'error', err instanceof Error ? err.message : 'prepare_failed');
+      const msg = err instanceof Error ? err.message : 'prepare_failed';
+      globalThis.console?.error?.('[workflow] preparing failed', msg);
+      this.markStep(tabId, 'preparing', 'error', msg);
       this.setWorkflowStatus(tabId, 'error', 'preparing');
       return false;
     }

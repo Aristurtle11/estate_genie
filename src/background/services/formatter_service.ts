@@ -23,7 +23,8 @@ export class FormatterService implements IFormatterService {
     images: Map<string, ImageAsset>,
     styles?: string
   ): { html: string; markdown: string | null } {
-    let html = translatedText;
+    const markdown = translatedText || '';
+    let html = markdownToHtml(markdown);
 
     // Replace original URLs with uploaded URLs / dataUrls.
     images.forEach((img, originalUrl) => {
@@ -43,6 +44,89 @@ export class FormatterService implements IFormatterService {
     // 微信公众号不允许 <style> 块，忽略外部样式参数，确保输出只含内联样式
     void styles;
 
-    return { html, markdown: null };
+    return { html, markdown }; // 保留译后 Markdown 以便导出
   }
+}
+
+const IMG_STYLE = 'max-width:100%;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.08);margin:12px 0;';
+const P_STYLE = 'margin:8px 0;line-height:1.75;color:#111827;font-size:16px;';
+const H_STYLE = 'margin:14px 0 8px 0;color:#0f172a;line-height:1.4;';
+
+function escapeHtml(input: string) {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function markdownToHtml(md: string): string {
+  if (!md) return '';
+  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let i = 0;
+
+  const emitParagraph = (text: string) => {
+    if (!text.trim()) return;
+    out.push(`<p style="${P_STYLE}">${text}</p>`);
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const headingMatch = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (headingMatch) {
+      const level = Math.min(6, headingMatch[1].length);
+      const content = inlineFormat(headingMatch[2]);
+      out.push(`<h${level} style="${H_STYLE}">${content}</h${level}>`);
+      i += 1;
+      continue;
+    }
+
+    // unordered list
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
+        const itemText = lines[i].replace(/^[-*]\s+/, '');
+        items.push(`<li>${inlineFormat(itemText)}</li>`);
+        i += 1;
+      }
+      out.push(`<ul style="${P_STYLE.replace('margin:8px 0;', 'margin:8px 0 8px 16px;')}">${items.join('')}</ul>`);
+      continue;
+    }
+
+    // image line or inline image
+    const imgRegex = /!\[([^\]]*)\]\(([^)]+)\)/g;
+    if (imgRegex.test(line)) {
+      const replaced = line.replace(imgRegex, (_m, alt, url) => {
+        const safeAlt = escapeHtml(alt ?? '');
+        const safeUrl = url;
+        return `<p style="text-align:center;"><img src="${safeUrl}" alt="${safeAlt}" style="${IMG_STYLE}" /></p>`;
+      });
+      out.push(replaced);
+      i += 1;
+      continue;
+    }
+
+    // blank line -> paragraph break
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // normal paragraph
+    emitParagraph(inlineFormat(line));
+    i += 1;
+  }
+
+  return out.join('\n');
+}
+
+function inlineFormat(text: string): string {
+  if (!text) return '';
+  let t = escapeHtml(text);
+  // links
+  t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:#2563eb;text-decoration:underline;">$1</a>');
+  // bold/italic simple
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return t;
 }

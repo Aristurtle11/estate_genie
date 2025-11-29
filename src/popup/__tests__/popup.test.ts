@@ -80,10 +80,8 @@ describe('popup data flow', () => {
       fn({ type: MessageType.ContentUpdated, payload: { payload: ctx } })
     );
 
-    expect(document.getElementById('counts')!.textContent).toContain('段落: 2');
-    expect(sendMessage).toHaveBeenCalledWith({
-      type: MessageType.RequestState,
-      payload: { tabId: 1 },
-    });
+    expect(document.getElementById('counts')!.textContent).toContain('段落 2');
+    expect(sendMessage).toHaveBeenCalledWith({ type: MessageType.RequestState });
+    expect(sendMessage).toHaveBeenCalledWith({ type: MessageType.GetContent });
   });
 });

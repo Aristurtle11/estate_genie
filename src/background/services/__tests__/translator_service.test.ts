@@ -20,7 +20,7 @@ describe('TranslatorService', () => {
       createChat: vi.fn(),
     };
     const svc = new TranslatorService(client, mockSettings({ geminiApiKey: undefined }));
-    await expect(svc.translateArticle('hi')).rejects.toThrow('gemini_api_key_missing');
+    await expect(svc.translateArticle({ markdownContent: 'hi' })).rejects.toThrow('gemini_api_key_missing');
   });
 
   it('translates article successfully', async () => {
@@ -29,12 +29,14 @@ describe('TranslatorService', () => {
       createChat: vi.fn(),
     };
     const svc = new TranslatorService(client, mockSettings());
-    const res = await svc.translateArticle('hello', { temperature: 0.5 });
-    expect(res).toBe('翻译结果');
+    (globalThis as any).fetch = vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('PROMPT') });
+    (globalThis as any).chrome = { runtime: { getURL: (p: string) => p } } as any;
+    const res = await svc.translateArticle({ markdownContent: 'hello', config: { temperature: 0.5 } });
+    expect(res.text).toBe('翻译结果');
     expect(client.generateContent).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'gemini-2.5-pro',
-        contents: 'hello',
+        contents: expect.any(Array),
         config: expect.objectContaining({ temperature: 0.5 }),
       })
     );
@@ -46,7 +48,9 @@ describe('TranslatorService', () => {
       createChat: vi.fn(),
     };
     const svc = new TranslatorService(client, mockSettings());
-    await expect(svc.translateArticle('hello')).rejects.toThrow('blocked');
+    (globalThis as any).fetch = vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('PROMPT') });
+    (globalThis as any).chrome = { runtime: { getURL: (p: string) => p } } as any;
+    await expect(svc.translateArticle({ markdownContent: 'hello' })).rejects.toThrow('blocked');
   });
 
   it('startTitleGeneration returns title and history', async () => {
@@ -58,7 +62,7 @@ describe('TranslatorService', () => {
       }),
     };
     const svc = new TranslatorService(client, mockSettings());
-    const res = await svc.startTitleGeneration('orig');
+    const res = await svc.startTitleGeneration({ conversation: history });
     expect(res.title).toBe('标题');
     expect(res.history).toBe(history);
   });

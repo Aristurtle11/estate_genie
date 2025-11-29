@@ -10,6 +10,11 @@ import { FormatterService } from '@/background/services/formatter_service';
 import { WorkflowManager } from '@/background/services/workflow_manager';
 import { ImageCache } from '@/background/services/image_cache';
 
+// Some third-party libs expect window; alias it in service worker
+if (typeof (globalThis as any).window === 'undefined') {
+  (globalThis as any).window = globalThis;
+}
+
 const settingsRepo = new SettingsRepository(chromeStorageAdapter, stableTokenFetcher);
 const memoryStore = new MemoryStore();
 

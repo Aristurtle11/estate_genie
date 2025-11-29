@@ -23,7 +23,7 @@ const makeManager = (overrides?: Partial<WorkflowManager['deps']>) => {
   const store = new MemoryStore();
   const imageCache = new ImageCache(store);
   const translator = {
-    translateArticle: vi.fn().mockResolvedValue('译文'),
+    translateArticle: vi.fn().mockResolvedValue({ text: '译文', conversation: [] }),
     startTitleGeneration: vi.fn().mockResolvedValue({ title: '新标题', history: [] }),
     regenerateTitle: vi.fn().mockResolvedValue({ title: '再生标题', history: [] }),
   };

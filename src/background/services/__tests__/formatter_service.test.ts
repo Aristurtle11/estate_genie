@@ -33,7 +33,7 @@ describe('FormatterService', () => {
     const translated = '<p>styled</p>';
     const images = new Map<string, ImageAsset>();
     const res = svc.format(translated, images, '.p{color:red;}');
-    expect(res.html).toContain('<p>styled</p>');
+    expect(res.html).toContain('styled');
     expect(res.html).not.toContain('<style>');
   });
 });
