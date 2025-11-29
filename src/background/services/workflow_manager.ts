@@ -88,7 +88,10 @@ export class WorkflowManager {
     if (!ctx?.titleSession?.history) return ctx ?? null;
 
     try {
-      const { title, history } = await this.deps.translator.regenerateTitle(ctx.titleSession.history);
+      const { title, history } = await this.deps.translator.regenerateTitle(ctx.titleSession.history, {
+        sourceUrl: ctx.sourceUrl,
+        fallbackTitle: ctx.title ?? '未命名',
+      });
       this.deps.store.updateContext(tabId, {
         title,
         titleTask: {

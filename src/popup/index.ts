@@ -336,7 +336,8 @@ function bindActions() {
   regen?.addEventListener('click', async () => {
     regen.setAttribute('disabled', 'true');
     try {
-      await chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle });
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      await chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle, payload: { tabId: tab?.id } });
     } finally {
       regen.removeAttribute('disabled');
     }

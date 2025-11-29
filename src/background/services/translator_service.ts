@@ -167,13 +167,25 @@ export class TranslatorService implements ITranslatorService {
 
   async regenerateTitle(
     currentHistory: ChatHistory[],
-    config?: GenerationConfig
+    meta?: { sourceUrl?: string; fallbackTitle?: string; config?: GenerationConfig }
   ): Promise<{ title: string; history: ChatHistory[] }> {
+    if (!currentHistory || currentHistory.length === 0) {
+      throw new Error('title_history_missing');
+    }
     await this.ensureApiKey();
     const model = await this.getModel();
-    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, config);
+    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config);
     const chat = this.client.createChat({ model, history: currentHistory });
-    const result = await chat.sendMessage({ message: 'Regenerate title', config: mergedConfig });
+    const prompt = [
+      '之前生成的标题不够满意，请重新给出一个新的中文标题。',
+      '要求：',
+      '1. 准确概括文章核心观点，长度 ≤ 64 字；',
+      '2. 语言简洁有力、吸引人；',
+      '3. 不要序号、不要引号或其他装饰符，仅输出标题文本；',
+    ];
+    if (meta?.fallbackTitle) prompt.push(`原文标题（仅参考）：${meta.fallbackTitle}`);
+    if (meta?.sourceUrl) prompt.push(`原文链接：${meta.sourceUrl}`);
+    const result = await chat.sendMessage({ message: prompt.join('\n'), config: mergedConfig });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
     return { title: result.text, history: result.history };
   }

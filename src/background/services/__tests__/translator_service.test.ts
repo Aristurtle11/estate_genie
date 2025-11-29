@@ -75,11 +75,14 @@ describe('TranslatorService', () => {
       createChat: vi.fn().mockReturnValue({ sendMessage }),
     };
     const svc = new TranslatorService(client, mockSettings());
-    const res = await svc.regenerateTitle([{ role: 'user', parts: [{ text: 'old' }] }]);
+    const res = await svc.regenerateTitle([{ role: 'user', parts: [{ text: 'old' }] }], {
+      sourceUrl: 'https://example.com',
+      fallbackTitle: '原题',
+    });
     expect(res.title).toBe('新标题');
     expect(res.history).toBe(newHistory);
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'Regenerate title' })
+      expect.objectContaining({ message: expect.stringContaining('重新给出一个新的中文标题') })
     );
   });
 });
