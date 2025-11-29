@@ -260,7 +260,10 @@
     <div class="card">
       <div class="row" style="align-items:flex-start; gap:10px;">
         <div style="flex:1; min-width:0;">
-          <h1 id="title-text">(无标题)</h1>
+          <div class="row" style="align-items:center; gap:8px;">
+            <h1 id="title-text" style="margin:0; flex:1; min-width:0;">(无标题)</h1>
+            <span id="status-chip" class="pill idle">空闲</span>
+          </div>
           <div id="status" class="muted">等待开始</div>
           <div id="source-url" class="muted ellipsis">来源：—</div>
           <div class="meta-line">
@@ -268,7 +271,7 @@
             <span id="counts">段落 0 · 小标题 0 · 图片 0</span>
           </div>
         </div>
-        <span id="status-chip" class="pill idle">空闲</span>
+        <button id="btn-extract" class="primary" style="white-space:nowrap;">提取</button>
       </div>
 
       <div id="error-bar" class="alert hidden">错误信息</div>
@@ -317,10 +320,10 @@
       </div>
 
       <div class="actions">
-        <button id="btn-extract" class="primary">提取</button>
         <button id="btn-retry" class="secondary">重试</button>
         <button id="btn-export" class="secondary">导出</button>
         <button id="btn-options" class="ghost">设置</button>
+        <button class="ghost" disabled style="opacity:0; cursor:default;">&nbsp;</button>
       </div>
     </div>
 
