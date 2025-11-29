@@ -101,6 +101,34 @@ export class WorkflowManager {
         },
         titleSession: { ...ctx.titleSession, history },
       });
+
+      // 若已有草稿，尝试同步更新草稿标题
+      const draftId = ctx.wechatDraft?.media_id;
+      if (draftId && ctx.wechatDraft?.payload?.articles?.length) {
+        const article = ctx.wechatDraft.payload.articles[0];
+        const updatedArticle = {
+          ...article,
+          title,
+          digest: article.digest,
+          content: article.content,
+          thumb_media_id: article.thumb_media_id,
+          content_source_url: article.content_source_url,
+          need_open_comment: article.need_open_comment,
+          only_fans_can_comment: article.only_fans_can_comment,
+        } as any;
+        try {
+          await this.deps.wechat.updateDraftTitle(draftId, 0, updatedArticle);
+          this.deps.store.updateContext(tabId, {
+            wechatDraft: {
+              ...ctx.wechatDraft,
+              payload: { ...ctx.wechatDraft.payload, articles: [updatedArticle] },
+            },
+          });
+        } catch (err) {
+          globalThis.console?.error?.('[workflow] draft update failed', err);
+          // 保持本地标题更新，但不改变草稿状态；错误将通过 broadcast 告知 UI
+        }
+      }
     } catch (err) {
       this.deps.store.updateContext(tabId, {
         titleTask: {
