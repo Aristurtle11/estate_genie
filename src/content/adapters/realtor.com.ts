@@ -130,6 +130,73 @@ function extractFromNextData(document: Document): ArticleItem[] | null {
   return items.length ? items : null;
 }
 
+function ensureSponsorAndCard(items: ArticleItem[]): ArticleItem[] {
+  const getUrl = (p: string) => {
+    try {
+      // @ts-ignore
+      if (typeof chrome !== 'undefined' && chrome?.runtime?.getURL) return chrome.runtime.getURL(p);
+    } catch (e) {
+      /* ignore */
+    }
+    return p;
+  };
+
+  const sponsorUrl = getUrl('asset/long.png');
+  const cardUrl = getUrl('asset/squre.png');
+  const SPONSOR_ID = '__wash_articles_sponsor__';
+
+  const hasSponsor = items.some((i) => i.kind === 'image' && (i as ImageItem).isSponsor);
+  const hasCard = items.some((i) => i.kind === 'image' && (i as ImageItem).isBusinessCard);
+
+  if (!hasSponsor) {
+    const paraIndexes = items
+      .map((i, idx) => ({ i, idx }))
+      .filter((x) => x.i.kind === 'paragraph')
+      .map((x) => x.idx);
+    let insertAt = items.length;
+    if (paraIndexes.length) {
+      const mid = paraIndexes[Math.floor(paraIndexes.length / 2)];
+      insertAt = mid + 1;
+    }
+    const sponsor: ImageItem = {
+      kind: 'image',
+      url: sponsorUrl,
+      alt: '',
+      caption: '',
+      credit: '',
+      isSponsor: true,
+      sponsorId: SPONSOR_ID,
+      uploadStrategy: 'buffer',
+      sequence: Number.MAX_SAFE_INTEGER,
+    };
+    items.splice(insertAt, 0, sponsor);
+  }
+
+  if (!hasCard) {
+    const card: ImageItem = {
+      kind: 'image',
+      url: cardUrl,
+      alt: '',
+      caption: '',
+      credit: '',
+      isBusinessCard: true,
+      uploadStrategy: 'buffer',
+      sequence: Number.MAX_SAFE_INTEGER,
+    };
+    items.push(card);
+  }
+
+  // Re-sequence images
+  let seq = 1;
+  items.forEach((item) => {
+    if (item.kind === 'image') {
+      (item as ImageItem).sequence = seq++;
+    }
+  });
+
+  return items;
+}
+
 export function extract(document: Document, url: string): ArticleItem[] {
   void url; // currently unused
   const nextItems = extractFromNextData(document) ?? [];
@@ -221,5 +288,5 @@ export function extract(document: Document, url: string): ArticleItem[] {
     } as ImageItem);
   });
 
-  return items;
+  return ensureSponsorAndCard(items);
 }
