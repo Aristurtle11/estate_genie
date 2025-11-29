@@ -7,114 +7,323 @@
     <style>
       :root {
         --bg: #f8fafc;
-        --card: #fff;
+        --card: #ffffff;
         --text: #0f172a;
         --muted: #64748b;
+        --line: #e2e8f0;
         --accent: #2563eb;
+        --accent-soft: #dbeafe;
         --success: #16a34a;
+        --success-soft: #dcfce7;
         --error: #dc2626;
+        --error-soft: #fee2e2;
       }
+
       body {
         margin: 0;
         font-family: "Inter", system-ui, -apple-system, sans-serif;
         background: var(--bg);
         color: var(--text);
-        width: 320px;
+        width: 360px;
       }
+
       .card {
-        padding: 16px;
-        background: var(--card);
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-        border-radius: 12px;
         margin: 12px;
+        padding: 14px 14px 16px;
+        background: var(--card);
+        border-radius: 14px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
+
       h1 {
-        margin: 0 0 8px;
+        margin: 0;
         font-size: 18px;
+        line-height: 1.3;
       }
+
       .muted {
         color: var(--muted);
         font-size: 13px;
       }
+
       .row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin: 8px 0;
       }
+
+      .ellipsis {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .section {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: #fafbff;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        gap: 8px;
+        font-weight: 600;
+      }
+
       .steps {
         display: flex;
-        gap: 6px;
         flex-wrap: wrap;
+        gap: 6px;
       }
-      .step {
-        padding: 4px 8px;
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 9px;
         border-radius: 999px;
         font-size: 12px;
-        background: #e2e8f0;
-        color: #0f172a;
+        border: 1px solid var(--line);
+        color: var(--text);
+        background: #f1f5f9;
       }
-      .step.running {
-        background: #dbeafe;
+
+      .pill.idle {
+        color: var(--muted);
+      }
+      .pill.running {
         color: #1d4ed8;
+        background: var(--accent-soft);
+        border-color: #bfdbfe;
       }
-      .step.done {
-        background: #dcfce7;
-        color: #15803d;
+      .pill.done {
+        color: var(--success);
+        background: var(--success-soft);
+        border-color: #bbf7d0;
       }
-      .step.error {
-        background: #fee2e2;
-        color: #b91c1c;
+      .pill.error {
+        color: var(--error);
+        background: var(--error-soft);
+        border-color: #fecdd3;
       }
-      .actions {
+
+      .alert {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #fecdd3;
+        background: var(--error-soft);
+        color: var(--error);
+        font-size: 13px;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      input[type="text"],
+      textarea {
+        width: 100%;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        padding: 10px 12px;
+        font-size: 13px;
+        background: #f8fafc;
+        color: var(--text);
+      }
+
+      input[readonly],
+      textarea[readonly] {
+        background: #f8fafc;
+      }
+
+      textarea {
+        min-height: 110px;
+        resize: vertical;
+        line-height: 1.6;
+      }
+
+      .title-row {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .preview {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        min-height: 120px;
+        max-height: 220px;
+        padding: 10px;
+        overflow-y: auto;
+        background: #fff;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .image-grid {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+        gap: 8px;
+      }
+
+      .image-grid .img-box {
+        height: 68px;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--line);
+      }
+
+      .image-grid img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .image-grid .error {
+        color: var(--error);
+        font-size: 12px;
+        padding: 6px;
+        text-align: center;
+      }
+
+      .button-row {
+        margin-top: 8px;
         display: grid;
         grid-template-columns: repeat(2, 1fr);
         gap: 8px;
-        margin-top: 12px;
       }
+
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
       button {
-        padding: 8px;
         border: none;
-        border-radius: 8px;
-        cursor: pointer;
+        border-radius: 10px;
+        padding: 9px 12px;
         font-weight: 600;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      button.primary {
         background: var(--accent);
         color: #fff;
       }
+
       button.secondary {
         background: #e2e8f0;
         color: #0f172a;
       }
-      #loading {
-        display: none;
-        color: var(--muted);
+
+      button.ghost {
+        background: #f8fafc;
+        color: #0f172a;
+        border: 1px solid var(--line);
       }
-      #error {
-        display: none;
-        color: var(--error);
-        font-size: 13px;
-        margin-top: 6px;
+
+      button.sm {
+        padding: 7px 10px;
+        font-size: 12px;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .meta-line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--muted);
       }
     </style>
   </head>
   <body>
     <div class="card">
-      <h1 id="title-text">(无标题)</h1>
-      <div class="muted" id="status">加载中...</div>
-      <div class="muted" id="counts"></div>
-      <div class="muted" id="step"></div>
-      <div id="loading" class="muted">加载中...</div>
-      <div id="error"></div>
-      <div class="steps" id="steps"></div>
+      <div class="row" style="align-items:flex-start; gap:10px;">
+        <div style="flex:1; min-width:0;">
+          <h1 id="title-text">(无标题)</h1>
+          <div id="status" class="muted">等待开始</div>
+          <div id="source-url" class="muted ellipsis">来源：—</div>
+          <div class="meta-line">
+            <span id="capture-time">采集时间：—</span>
+            <span id="counts">段落 0 · 小标题 0 · 图片 0</span>
+          </div>
+        </div>
+        <span id="status-chip" class="pill idle">空闲</span>
+      </div>
+
+      <div id="error-bar" class="alert hidden">错误信息</div>
+
+      <div class="section">
+        <div class="section-head">
+          <span>流程步骤</span>
+          <span id="step-label" class="muted">等待开始</span>
+        </div>
+        <div id="steps" class="steps"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <span>推荐标题</span>
+          <span id="title-status" class="muted">尚未生成</span>
+        </div>
+        <div class="title-row">
+          <input id="title-input" type="text" readonly placeholder="等待生成标题…" />
+          <button id="btn-copy-title" class="secondary sm">复制</button>
+          <button id="btn-regenerate" class="ghost sm">再生</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <span>正文整理</span>
+          <span id="translation-status" class="muted">尚未开始</span>
+        </div>
+        <textarea id="translation-text" readonly placeholder="整理后的正文显示在此"></textarea>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <span>排版预览</span>
+          <span id="formatted-status" class="muted">等待正文整理完成</span>
+        </div>
+        <div id="formatted-preview" class="preview">暂无排版结果</div>
+        <div id="image-grid" class="image-grid"></div>
+        <div class="button-row">
+          <button id="btn-copy-html" class="secondary sm">复制 HTML</button>
+          <button id="btn-copy-md" class="secondary sm">复制 Markdown</button>
+          <button id="btn-download-html" class="ghost sm">下载 HTML</button>
+          <button id="btn-download-md" class="ghost sm">下载 Markdown</button>
+        </div>
+      </div>
+
       <div class="actions">
-        <button id="btn-extract">Extract</button>
-        <button id="btn-retry">重试</button>
-        <button id="btn-regenerate" class="secondary">再生标题</button>
+        <button id="btn-extract" class="primary">提取</button>
+        <button id="btn-retry" class="secondary">重试</button>
         <button id="btn-export" class="secondary">导出</button>
-        <button id="btn-options" class="secondary">设置</button>
+        <button id="btn-options" class="ghost">设置</button>
       </div>
     </div>
+
     <script type="module" src="/src/popup/index.ts"></script>
   </body>
 </html>
