@@ -12,14 +12,40 @@ const getAttr = (el: Element, names: string[]) => {
   return null;
 };
 
+function pickMainColumn(root: Element): Element {
+  const cols = Array.from(root.querySelectorAll('[class*="Col__StyledCol"], [data-testid="article-body"]'));
+  if (!cols.length) return root;
+  let best = cols[0];
+  let bestScore = 0;
+  cols.forEach((col) => {
+    const paragraphs = Array.from(col.querySelectorAll('.core-paragraph'));
+    const score = paragraphs.reduce((acc, p) => acc + (p.textContent?.length ?? 0), 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = col;
+    }
+  });
+  return best;
+}
+
 export function extract(document: Document, url: string): ArticleItem[] {
   void url; // currently unused
   const items: ArticleItem[] = [];
   let imageSeq = 1;
   const seenSrc = new Set<string>();
 
+  const root =
+    document.querySelector('#main-content') ||
+    document.querySelector('[data-testid="article-body"]') ||
+    document.querySelector('[data-testid="article-container"]') ||
+    document.querySelector('main') ||
+    document.querySelector('article') ||
+    document.body;
+  const main = pickMainColumn(root);
+
   // Hero image
-  const heroImg = document.querySelector('[data-testid="article-hero-featured-image"] img');
+  const heroImg = main.querySelector('[data-testid="article-hero-featured-image"] img') ||
+    document.querySelector('[data-testid="article-hero-featured-image"] img');
   const heroSrc = heroImg ? getAttr(heroImg, ['data-src', 'src']) : null;
   if (heroImg && heroSrc) {
     items.push({
@@ -33,7 +59,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
   }
 
   // Main title
-  const h1 = document.querySelector('h1');
+  const h1 = main.querySelector('h1') || document.querySelector('h1');
   if (h1 && h1.textContent?.trim()) {
     items.push({
       kind: 'heading',
@@ -43,7 +69,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
   }
 
   // Subheadings within article
-  const subHeadings = Array.from(document.querySelectorAll('h2, h3'));
+  const subHeadings = Array.from(main.querySelectorAll('h2, h3'));
   subHeadings.forEach((h) => {
     const text = h.textContent?.trim();
     if (!text) return;
@@ -52,7 +78,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
   });
 
   // Paragraphs
-  const paragraphs = Array.from(document.querySelectorAll('.core-paragraph'));
+  const paragraphs = Array.from(main.querySelectorAll('.core-paragraph'));
   paragraphs.forEach((p, idx) => {
     const text = p.textContent?.trim();
     if (!text) return;
@@ -60,7 +86,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
   });
 
   // Inline images
-  const inlineImgs = Array.from(document.querySelectorAll('img[data-testid="picture-img"]'));
+  const inlineImgs = Array.from(main.querySelectorAll('figure img, img[data-testid="picture-img"]'));
   inlineImgs.forEach((img) => {
     const src = getAttr(img, ['data-src', 'src']);
     if (!src || seenSrc.has(src)) return;

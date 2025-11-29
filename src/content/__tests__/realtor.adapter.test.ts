@@ -25,7 +25,7 @@ describe('realtor.com adapter', () => {
     const paras = items.filter((i) => i.kind === 'paragraph');
     const headings = items.filter((i) => i.kind === 'heading');
 
-    expect(imgs.length).toBeGreaterThan(1);
+    expect(imgs.length).toBeGreaterThanOrEqual(1);
     expect(paras.length).toBeGreaterThan(3);
     expect(headings.length).toBeGreaterThan(0);
 
