@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EstateGenie Options</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 16px;
+        color: #222;
+      }
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        font-weight: 600;
+      }
+      input,
+      select {
+        width: 100%;
+        padding: 8px;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 12px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      .success {
+        color: green;
+      }
+      .error {
+        color: red;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .row small {
+        color: #555;
+      }
+      .readonly {
+        font-family: monospace;
+        font-size: 13px;
+        color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <h1>配置</h1>
+      <h2>WeChat</h2>
+      <label for="appid">AppId</label>
+      <input id="appid" type="text" placeholder="请输入 WeChat AppId" />
+      <label for="secret">AppSecret</label>
+      <input id="secret" type="password" placeholder="请输入 WeChat AppSecret" />
+      <button id="save-btn">保存并刷新 Token</button>
+      <div class="status" id="status"></div>
+      <div class="row" style="margin-top:12px;">
+        <small>最近刷新：</small><span id="token-info" class="readonly">-</span>
+      </div>
+      <div class="row">
+        <small>过期时间：</small><span id="token-expire" class="readonly">-</span>
+      </div>
+
+      <h2 style="margin-top:16px;">Gemini</h2>
+      <label for="gemini-key">API Key</label>
+      <input id="gemini-key" type="password" placeholder="请输入 Gemini API Key" />
+      <label for="gemini-model">模型</label>
+      <select id="gemini-model">
+        <option value="gemini-2.5-pro" selected>gemini-2.5-pro</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+      </select>
+      <div class="row" style="margin-top:12px;">
+        <small>Gemini 更新时间：</small><span id="gemini-updated" class="readonly">-</span>
+      </div>
+      <button id="save-gemini-btn" style="margin-top:12px;">保存 Gemini 配置</button>
+    </main>
+    <script type="module" src="/options.js"></script>
+  </body>
+</html>
