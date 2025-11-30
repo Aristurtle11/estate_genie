@@ -118,7 +118,7 @@ export interface WorkflowContext {
   wechatUploads?: ImageAsset[];
   wechatDraft?: { media_id: string; payload: WeChatDraftPayload; dryRun?: boolean };
   workflow?: {
-    status: WorkflowStatus;
+    status: WorkflowStatus; // idle|running|success|error — 表示整体状态，不是步骤名
     currentStep: WorkflowStep;
     steps: Record<
       WorkflowStep,

@@ -281,8 +281,8 @@ The `WorkflowManager` orchestrates the process. It is a State Machine.
 
 | State | Trigger | Action | Next State (Success) | Next State (Fail) |
 | :--- | :--- | :--- | :--- | :--- |
-| **IDLE** | User clicks "Start" (EstateGenie) | Initialize Context | **EXTRACTING** | - |
-| **EXTRACTING** | Entry | Send Msg to Content Script | **PREPARING** | **ERROR** |
+| **IDLE** | Before user clicks “提取” | 已收到内容，但未启动流水线 | **EXTRACTING** (上报完成后即视为 done) | - |
+| **EXTRACTING** | Entry | Send Msg to Content Script（已完成） | **PREPARING** | **ERROR** |
 | **PREPARING** | Entry | **Parallel**: 1. Translate Body 2. Gen Title | **UPLOADING** | **ERROR** |
 | **UPLOADING** | Entry | Upload Images (Cover -> Perm, Others -> Buf) | **FORMATTING** | **ERROR** |
 | **FORMATTING** | Entry | Combine Text + Uploaded URLs -> HTML | **PUBLISHING** | **ERROR** |

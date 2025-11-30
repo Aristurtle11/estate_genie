@@ -88,9 +88,8 @@ export function createController(deps: ControllerDeps): Controller {
         title: p.title,
         workflow: {
           status: 'idle',
-          currentStep: 'idle',
+          currentStep: 'extracting',
           steps: {
-            idle: { status: 'done' },
             extracting: { status: 'done' },
             preparing: { status: 'pending' },
             uploading: { status: 'pending' },

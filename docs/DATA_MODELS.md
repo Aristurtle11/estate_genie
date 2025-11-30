@@ -70,7 +70,8 @@ export type ArticleItem = HeadingItem | ParagraphItem | ImageItem;
 - `wechatDraft?: { media_id: string; payload: WeChatDraftPayload; dryRun?: boolean }`
 - `workflow?: { status: "idle" | "running" | "success" | "error"; currentStep: WorkflowStep; steps: Record<WorkflowStep, { status: "pending" | "running" | "done" | "error"; updatedAt?: string; error?: string }>; startedAt?: string; completedAt?: string; error?: string; message?: string }`
 
-`WorkflowStep` 枚举参考：`extracting | preparing | uploading | formatting | publishing | complete | unknown`。
+`WorkflowStep` 枚举参考：`extracting | preparing | uploading | formatting | publishing | complete | unknown`。  
+`workflow.status` 取值 `idle | running | success | error`，用于表示整体流程状态（idle 仅作为全局状态，不是步骤）。
 
 ## 4. AppSettings（同步到 chrome.storage.sync）
 
