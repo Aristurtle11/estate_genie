@@ -200,14 +200,21 @@ function ensureSponsorAndCard(items: ArticleItem[]): ArticleItem[] {
 }
 
 export function extract(document: Document, url: string): ArticleItem[] {
-  // 1) 优先使用 NEXT 数据的图片；DOM 仅补缺
+  // 1) 优先使用 NEXT 数据；如果已拿到正文块，就只补缺图片和必要标题
   const nextItems = extractFromNextData(document, url) ?? [];
+  const hasNextContent = nextItems.length > 0;
   const items: ArticleItem[] = [...nextItems];
   let imageSeq = items.filter((i) => i.kind === 'image').length + 1;
   const seenBasename = new Set(
     items
       .filter((i): i is ImageItem => i.kind === 'image')
       .map((i) => basename(i.url))
+  );
+  const seenParagraph = new Set(
+    items.filter((i) => i.kind === 'paragraph').map((i) => i.text.trim())
+  );
+  const seenHeading = new Set(
+    items.filter((i) => i.kind === 'heading').map((i) => `${i.level}:${i.text.trim()}`)
   );
 
   const root =
@@ -238,32 +245,56 @@ export function extract(document: Document, url: string): ArticleItem[] {
     seenBasename.add(heroBase);
   }
 
-  // Main title
-  const h1 = main.querySelector('h1') || document.querySelector('h1');
-  if (h1 && h1.textContent?.trim()) {
-    items.push({
-      kind: 'heading',
-      level: 2,
-      text: h1.textContent.trim(),
+  // 如果 NEXT 数据已提供正文，则不重复补充段落/标题；只补 h1 作为标题缺失兜底
+  if (!hasNextContent) {
+    // Main title
+    const h1 = main.querySelector('h1') || document.querySelector('h1');
+    if (h1 && h1.textContent?.trim()) {
+      const text = h1.textContent.trim();
+      const key = `2:${text}`;
+      if (!seenHeading.has(key)) {
+        items.push({
+          kind: 'heading',
+          level: 2,
+          text,
+        });
+        seenHeading.add(key);
+      }
+    }
+
+    // Subheadings within article
+    const subHeadings = Array.from(main.querySelectorAll('h2, h3'));
+    subHeadings.forEach((h) => {
+      const text = h.textContent?.trim();
+      if (!text) return;
+      const level: HeadingItem['level'] = h.tagName.toLowerCase() === 'h2' ? 3 : 4;
+      const key = `${level}:${text}`;
+      if (seenHeading.has(key)) return;
+      seenHeading.add(key);
+      items.push({ kind: 'heading', level, text });
     });
+
+    // Paragraphs
+    const paragraphs = Array.from(main.querySelectorAll('.core-paragraph'));
+    paragraphs.forEach((p, idx) => {
+      const text = p.textContent?.trim();
+      if (!text) return;
+      if (seenParagraph.has(text)) return;
+      seenParagraph.add(text);
+      items.push({ kind: 'paragraph', text, index: idx });
+    });
+  } else {
+    // NEXT 已有正文，仅兜底标题
+    const h1 = main.querySelector('h1') || document.querySelector('h1');
+    if (h1 && h1.textContent?.trim()) {
+      const text = h1.textContent.trim();
+      const key = `2:${text}`;
+      if (!seenHeading.has(key)) {
+        items.unshift({ kind: 'heading', level: 2, text });
+        seenHeading.add(key);
+      }
+    }
   }
-
-  // Subheadings within article
-  const subHeadings = Array.from(main.querySelectorAll('h2, h3'));
-  subHeadings.forEach((h) => {
-    const text = h.textContent?.trim();
-    if (!text) return;
-    const level: HeadingItem['level'] = h.tagName.toLowerCase() === 'h2' ? 3 : 4;
-    items.push({ kind: 'heading', level, text });
-  });
-
-  // Paragraphs
-  const paragraphs = Array.from(main.querySelectorAll('.core-paragraph'));
-  paragraphs.forEach((p, idx) => {
-    const text = p.textContent?.trim();
-    if (!text) return;
-    items.push({ kind: 'paragraph', text, index: idx });
-  });
 
   // Inline images：在正文区域内全局抓取，同时排除明显的侧栏/广告容器
   const isInSidebar = (el: Element) => {

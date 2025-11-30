@@ -35,17 +35,19 @@ export interface GeminiClient {
 }
 
 const DEFAULT_TRANSLATE_CONFIG: GenerationConfig = {
-  temperature: 0.3,
+  temperature: 0.8,
   topP: 0.8,
   maxOutputTokens: 65536,
+  // 与旧工程保持一致：翻译阶段开启 thinking，预算 24567
   thinkingBudget: 24567,
 };
 
 const DEFAULT_TITLE_CONFIG: GenerationConfig = {
-  temperature: 0.6,
+  temperature: 0.7,
   topP: 0.9,
-  maxOutputTokens: 1024,
-  thinkingBudget: 0,
+  maxOutputTokens: 65536,
+  // 与旧工程翻译相同，开启思考预算
+  thinkingBudget: 24567,
 };
 
 const TRANSLATE_PROMPT_PATH = 'asset/translate_prompts.txt';
