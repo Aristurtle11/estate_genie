@@ -159,6 +159,12 @@ export function createController(deps: ControllerDeps): Controller {
       }
       return { images: [], error: 'not_found' };
     },
+    [MessageType.GetHistory]: async () => {
+      return { ok: false, error: 'not_implemented' };
+    },
+    [MessageType.ClearHistory]: async () => {
+      return { ok: false, error: 'not_implemented' };
+    },
     [MessageType.DownloadFormatted]: async (payload, { sender, deps }) => {
       const tabId = sender.tab?.id;
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;

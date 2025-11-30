@@ -45,6 +45,7 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 - `wash-articles/request-state`（Port 信道内）→ 后台立即通过 Port 推送最新状态。
 
 > 历史功能（`get-history` / `clear-history` 及 HistoryEntry 存储）暂不在本版本实现，保留协议位置，未来需要时再落地。
+> 当前后台对这两个消息会返回 `not_implemented`，请勿在前端调用。
 
 **后台 → Popup/Options（Port 广播或 sendMessage）**
 - `wash-articles/content-updated` → `{ payload: WorkflowContext }`
