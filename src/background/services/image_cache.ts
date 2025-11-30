@@ -19,11 +19,11 @@ export class ImageCache {
    */
   mergeUploads(tabId: number, uploads: ImageAsset[]): ImageAsset[] {
     const existing = this.get(tabId);
-    const byUrl = new Map(existing.map((img) => [img.url, img]));
+    const byUrl = new Map(existing.map((img) => [normalizeUrl(img.url), img]));
     const bySeq = new Map(existing.map((img) => [img.sequence, img]));
 
     uploads.forEach((u) => {
-      const target = byUrl.get(u.url) ?? bySeq.get(u.sequence);
+      const target = byUrl.get(normalizeUrl(u.url)) ?? bySeq.get(u.sequence);
       if (target) {
         Object.assign(target, u);
       } else {
@@ -48,12 +48,24 @@ export class ImageCache {
     const seenSeq = new Set<number>();
     const out: ImageAsset[] = [];
     list.forEach((img) => {
-      if (img.url && seenUrl.has(img.url)) return;
+      const normalized = normalizeUrl(img.url);
+      if (normalized && seenUrl.has(normalized)) return;
       if (seenSeq.has(img.sequence)) return;
-      out.push({ ...img });
-      if (img.url) seenUrl.add(img.url);
+      out.push({ ...img, url: normalized || img.url });
+      if (normalized) seenUrl.add(normalized);
       seenSeq.add(img.sequence);
     });
     return out.map((img, idx) => ({ ...img, sequence: idx + 1 }));
+  }
+}
+
+function normalizeUrl(src: string): string {
+  if (!src) return src;
+  try {
+    const u = new URL(src);
+    u.hash = '';
+    return u.toString();
+  } catch (_err) {
+    return src;
   }
 }

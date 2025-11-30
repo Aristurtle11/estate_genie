@@ -205,13 +205,21 @@ export class WorkflowManager {
         sourceUrl: ctx.sourceUrl,
         fallbackTitle,
       });
+      const translatedText =
+        typeof translationResult === 'string'
+          ? translationResult
+          : translationResult?.text ?? '';
+      const conversation =
+        typeof translationResult === 'string'
+          ? []
+          : (translationResult?.conversation as any[]) ?? [];
       const { title, history } = await this.deps.translator.startTitleGeneration({
-        conversation: translationResult.conversation,
+        conversation,
         sourceUrl: ctx.sourceUrl,
         fallbackTitle,
       });
       this.deps.store.updateContext(tabId, {
-        translation: { status: 'done', text: translationResult.text, updatedAt: new Date().toISOString() },
+        translation: { status: 'done', text: translatedText, updatedAt: new Date().toISOString() },
         titleTask: { status: 'done', text: title, updatedAt: new Date().toISOString() },
         titleSession: { history, originalContentSample: markdown.slice(0, 500) },
         title,
@@ -287,7 +295,7 @@ export class WorkflowManager {
     const results: typeof images = [];
     for (const img of sorted) {
       try {
-        const blob = await this.toBlob(img);
+        const blob = await this.toBlob(img, tabId);
         const filename = this.deriveFilename(img.url, img.sequence);
         if (img.uploadStrategy === 'permanent') {
           const { mediaId, url } = await this.deps.wechat.uploadCoverImage(blob, filename);
@@ -305,19 +313,62 @@ export class WorkflowManager {
     return this.deps.imageCache.mergeUploads(tabId, results);
   }
 
-  private async toBlob(img: WorkflowContext['cachedImages'][number]): Promise<Blob> {
+  private async toBlob(img: WorkflowContext['cachedImages'][number], tabId: number): Promise<Blob> {
     if (img.dataUrl) {
-      const base64 = img.dataUrl.split(',')[1] || img.dataUrl;
-      const bin = atob(base64);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
-      return new Blob([arr.buffer], { type: img.mimeType || 'image/jpeg' });
+      return this.dataUrlToBlob(img.dataUrl, img.mimeType);
     }
     if (!img.url) throw new Error('missing_image_url');
-    const resp = await fetch(img.url);
-    if (!resp.ok) throw new Error(`fetch_image_failed_${resp.status}`);
-    const buf = await resp.arrayBuffer();
-    return new Blob([buf], { type: resp.headers.get('content-type') || img.mimeType || 'image/jpeg' });
+    try {
+      const resp = await fetch(img.url);
+      if (!resp.ok) throw new Error(`fetch_image_failed_${resp.status}`);
+      const buf = await resp.arrayBuffer();
+      return new Blob([buf], { type: resp.headers.get('content-type') || img.mimeType || 'image/jpeg' });
+    } catch (err) {
+      // fallback: ask content script to capture
+      try {
+        const captured = await this.captureViaContentScript(tabId, img.url);
+        if (captured?.dataUrl) {
+          return this.dataUrlToBlob(captured.dataUrl, captured.mimeType);
+        }
+      } catch (fallbackErr) {
+        const primary = err instanceof Error ? err : new Error(String(err));
+        (primary as any).cause = fallbackErr;
+        throw primary;
+      }
+      throw err;
+    }
+  }
+
+  private dataUrlToBlob(dataUrl: string, mime?: string): Blob {
+    const base64 = dataUrl.split(',')[1] || dataUrl;
+    const bin = atob(base64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr.buffer], { type: mime || dataUrl.split(';')[0].split(':')[1] || 'image/jpeg' });
+  }
+
+  private async captureViaContentScript(
+    tabId: number,
+    url: string
+  ): Promise<{ dataUrl: string; mimeType?: string; sizeBytes?: number }> {
+    return new Promise((resolve, reject) => {
+      chrome.tabs.sendMessage(
+        tabId,
+        { type: MessageType.CaptureImage, payload: { url } },
+        (resp) => {
+          const runtimeErr = chrome.runtime.lastError;
+          if (runtimeErr) {
+            reject(new Error(runtimeErr.message));
+            return;
+          }
+          if (resp?.ok && resp.dataUrl) {
+            resolve({ dataUrl: resp.dataUrl, mimeType: resp.mimeType, sizeBytes: resp.sizeBytes });
+          } else {
+            reject(new Error(resp?.error || 'capture_failed'));
+          }
+        }
+      );
+    });
   }
 
   private deriveFilename(url: string, sequence: number): string {
@@ -331,6 +382,17 @@ export class WorkflowManager {
     return `image-${sequence}.jpg`;
   }
 
+  private normalizeUrl(src: string): string {
+    if (!src) return src;
+    try {
+      const u = new URL(src);
+      u.hash = '';
+      return u.toString();
+    } catch (_) {
+      return src;
+    }
+  }
+
   private async runFormatting(tabId: number): Promise<boolean> {
     this.markStep(tabId, 'formatting', 'running');
     const ctx = this.deps.store.getContext(tabId);
@@ -339,7 +401,7 @@ export class WorkflowManager {
     try {
       const imagesMap = new Map<string, WorkflowContext['cachedImages'][number]>();
       (ctx.wechatUploads ?? ctx.cachedImages ?? []).forEach((img) => {
-        imagesMap.set(img.url, img);
+        imagesMap.set(this.normalizeUrl(img.url), img);
       });
       const formatted = this.deps.formatter.format(ctx.translation.text, imagesMap);
       this.deps.store.updateContext(tabId, {

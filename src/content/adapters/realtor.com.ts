@@ -39,7 +39,7 @@ function stripHtml(html: string): string {
   return html.replace(/<[^>]+>/g, '').trim();
 }
 
-function extractFromNextData(document: Document): ArticleItem[] | null {
+function extractFromNextData(document: Document, pageUrl: string): ArticleItem[] | null {
   const scripts = Array.from(document.querySelectorAll('script')).map((s) => s.textContent || '');
   const findBlocks = (o: any): any[] | null => {
     if (!o || typeof o !== 'object') return null;
@@ -107,7 +107,8 @@ function extractFromNextData(document: Document): ArticleItem[] | null {
         break;
       }
       case 'CoreImage': {
-        const src = b.attributes?.src || '';
+        const rawSrc = b.attributes?.src || '';
+        const src = normalizeUrl(toAbsoluteUrl(rawSrc, pageUrl));
         if (!src) break;
         const alt = b.attributes?.alt || undefined;
         const caption = stripHtml(b.attributes?.caption || b.renderedHtml || '') || undefined;
@@ -199,12 +200,14 @@ function ensureSponsorAndCard(items: ArticleItem[]): ArticleItem[] {
 }
 
 export function extract(document: Document, url: string): ArticleItem[] {
-  void url; // currently unused
-  const nextItems = extractFromNextData(document) ?? [];
+  // 1) 优先使用 NEXT 数据的图片；DOM 仅补缺
+  const nextItems = extractFromNextData(document, url) ?? [];
   const items: ArticleItem[] = [...nextItems];
   let imageSeq = items.filter((i) => i.kind === 'image').length + 1;
-  const seenSrc = new Set<string>(
-    items.filter((i): i is ImageItem => i.kind === 'image').map((i) => i.url)
+  const seenBasename = new Set(
+    items
+      .filter((i): i is ImageItem => i.kind === 'image')
+      .map((i) => basename(i.url))
   );
 
   const root =
@@ -221,8 +224,10 @@ export function extract(document: Document, url: string): ArticleItem[] {
     main.querySelector('[data-testid="article-hero-featured-image"] img') ||
     root.querySelector('[data-testid="article-hero-featured-image"] img') ||
     root.querySelector('img[data-testid="picture-img"]');
-  const heroSrc = heroImg ? getAttr(heroImg, ['data-src', 'src']) : null;
-  if (heroImg && heroSrc && !seenSrc.has(heroSrc)) {
+  const heroSrcRaw = heroImg ? getAttr(heroImg, ['data-src', 'src']) : null;
+  const heroSrc = heroSrcRaw ? normalizeUrl(toAbsoluteUrl(heroSrcRaw, url)) : null;
+  const heroBase = heroSrc ? basename(heroSrc) : null;
+  if (heroImg && heroSrc && heroBase && !seenBasename.has(heroBase)) {
     items.unshift({
       kind: 'image',
       sequence: 1,
@@ -230,7 +235,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
       alt: heroImg.getAttribute('alt') || undefined,
       uploadStrategy: 'permanent',
     });
-    seenSrc.add(heroSrc);
+    seenBasename.add(heroBase);
   }
 
   // Main title
@@ -273,12 +278,19 @@ export function extract(document: Document, url: string): ArticleItem[] {
   };
 
   const inlineImgs = Array.from(
-    root.querySelectorAll('figure img, img[data-testid="picture-img"], img[src*="rdcpix.com"]')
-  ).filter((img) => !isInSidebar(img));
+    main.querySelectorAll('figure img, img[data-testid="picture-img"], img[src*="rdcpix.com"]')
+  ).filter((img) => {
+    if (isInSidebar(img)) return false;
+    return main.contains(img) || !!img.closest('[data-testid="article-body"]') || !!img.closest('article');
+  });
   inlineImgs.forEach((img) => {
-    const src = getAttr(img, ['data-src', 'src']);
-    if (!src || seenSrc.has(src)) return;
-    seenSrc.add(src);
+    const rawSrc = getAttr(img, ['data-src', 'src']);
+    if (!rawSrc) return;
+    const src = normalizeUrl(toAbsoluteUrl(rawSrc, url));
+    if (!src) return;
+    const base = basename(src);
+    if (!base || seenBasename.has(base)) return;
+    seenBasename.add(base);
     const alt = img.getAttribute('alt') || undefined;
     items.push({
       kind: 'image',
@@ -290,4 +302,34 @@ export function extract(document: Document, url: string): ArticleItem[] {
   });
 
   return injectSponsorAndCard(items);
+}
+
+function toAbsoluteUrl(src: string, baseUrl: string): string {
+  try {
+    return new URL(src, baseUrl).toString();
+  } catch (_err) {
+    return src;
+  }
+}
+
+function normalizeUrl(src: string): string {
+  try {
+    const u = new URL(src);
+    u.hash = '';
+    u.search = ''; // 去除尺寸/裁剪等 query，避免同图多 URL
+    return u.toString();
+  } catch (_err) {
+    return src;
+  }
+}
+
+function basename(src: string): string {
+  try {
+    const u = new URL(src);
+    const name = u.pathname.split('/').filter(Boolean).pop() ?? '';
+    return name.toLowerCase();
+  } catch (_err) {
+    const parts = src.split('/').filter(Boolean);
+    return (parts.pop() ?? '').toLowerCase();
+  }
 }
