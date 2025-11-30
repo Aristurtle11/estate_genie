@@ -12,7 +12,7 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 消息通道按上下文划分：
 - `chrome.runtime.sendMessage`：点对点请求/响应。
 - `chrome.runtime.onConnect` + Port（名称 `wash-articles`）：后台主动广播最新状态。
-- 特殊：后台 → 内容脚本的兜底图片抓取（`wash-articles/capture-image`）。
+- 特殊：后台 → 内容脚本的兜底图片抓取（`wash-articles/capture-image`），当前上传流程未启用该回退，协议保留以备后续需要。
 
 所有消息都应在 TS 中建模到 `src/types/messages.ts`，并由控制器层统一分发和校验。
 
@@ -31,7 +31,7 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
   - response 与 `content` 相同 `{ ok: true, sourceUrl, capturedAt, title }` 或 `{ ok: false, error }`
 
 **后台 → 内容脚本**
-- `wash-articles/capture-image`（见上）
+- `wash-articles/capture-image`（协议保留，当前上传流程未调用）
 - `wash-articles/run-extraction`（见上）
 
 **Popup / Options / 其他前端视图 → 后台**
@@ -39,12 +39,12 @@ This document defines the TypeScript interfaces for the Service Layer and the Re
 - `wash-articles/get-images` → `{ sourceUrl: string }` ⇒ `{ images: ImageAsset[]; error?: string }`
 - `wash-articles/get-settings` → `{ settings: SanitizedSettings }`
 - `wash-articles/wechat-refresh-token` → `{ payload?: { forceRefresh?: boolean } }` ⇒ `{ ok: boolean; accessToken?: string; expiresAt?: string; error?: string; errorCode?: number }`
-- `wash-articles/get-history` → `{ history: HistoryEntry[] }`
-- `wash-articles/clear-history` → `{ ok: true }`
 - `wash-articles/download-formatted` → `{ payload: { sourceUrl: string; format: "markdown" | "html" } }` ⇒ `{ ok: boolean; error?: string }`
 - `wash-articles/export-entry` → `{ payload: { sourceUrl: string; format?: "json" | "markdown" } }` ⇒ `{ ok: boolean; error?: string }`
 - `wash-articles/open-popup` → `{ payload: WorkflowContext }`（用于在当前 tab 打开 popup，并同步缓存）
 - `wash-articles/request-state`（Port 信道内）→ 后台立即通过 Port 推送最新状态。
+
+> 历史功能（`get-history` / `clear-history` 及 HistoryEntry 存储）暂不在本版本实现，保留协议位置，未来需要时再落地。
 
 **后台 → Popup/Options（Port 广播或 sendMessage）**
 - `wash-articles/content-updated` → `{ payload: WorkflowContext }`
@@ -190,7 +190,7 @@ export interface IWeChatService {
 - **正文图**：使用 `uploadImg`（图文消息内图片，不占配额），返回可直接外链的 `url`。
 - **legacy 行为**：现有 JS 版本统一走 `add_material`。重构需：
   - 在解析图片时标记 `uploadStrategy`（首图或配置项作为封面 -> `permanent`；其余 -> `buffer`）。
-  - 兼容 fallback：如 `uploadImg` 不可用时，可回退封面/正文均走 `add_material`，但需在代码和 UI 中提示配额影响。
+  - 当前版本不做接口回退：`uploadImg` 失败会直接报错中断，提示用户检查网络/配置，而不是改用 `add_material` 补传。
 - **排序与选择**：默认第一张有效图片为封面候选；若用户设置了 `wechatThumbMediaId`，优先使用设置值。
 
 #### 1.2.b Access Token 获取与刷新（stable_token）

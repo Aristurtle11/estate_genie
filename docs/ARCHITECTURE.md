@@ -204,11 +204,11 @@ src/
 
 - 目录规划：
   - `src/content/adapters/`：每个域名/站点一个适配器文件（例如 `realtor.com.ts`）。
-  - `src/content/adapters/index.ts`：导出域名 → 适配器映射与通用 fallback 逻辑。
+  - `src/content/adapters/index.ts`：导出域名 → 适配器映射；当前版本不提供通用 fallback。
   - 适配器接口：`extract(document: Document, url: string): ArticleItem[]`.
 - 注册机制：
   - 在映射里使用 hostname 匹配（例如 `realtor.com`），可支持子域名。
-  - 内容脚本入口 `content/index.ts` 根据当前域名选择适配器；若无匹配则走通用提取或提示“未支持”。
+  - 内容脚本入口 `content/index.ts` 根据当前域名选择适配器；若无匹配则直接返回空结果，由前端提示“不支持”。
 - 新站点接入步骤：
   1) 收集至少 1~2 个该站点文章页面 HTML 样本（可离线存入 `tests/fixtures/<site>.html`）。
   2) jsdom 单测：在 `src/content/__tests__` 为新适配器写用例，确保能提取 Heading/Paragraph/Image 序列。
@@ -218,4 +218,4 @@ src/
 - 公共处理与序号：
   - 适配器只需返回原始 items；赞助图/名片注入、序号重排在公共管道执行，无需各站点重复实现。
 - 通用 fallback：
-  - 若无专用适配器，尝试常见文章容器选择器；失败时提示“不支持该站点”，避免静默错误。
+  - 当前版本不实现通用提取；无专用适配器即返回空列表，由 UI 提示“不支持该站点”。

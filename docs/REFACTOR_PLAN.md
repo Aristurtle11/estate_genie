@@ -16,20 +16,26 @@ This document is a technical reference (架构/实现细节). 执行节奏与阶
 - Translator (Gemini)：单次翻译与多轮标题生成。
 - WeChat Service：封面永久素材上传、正文 uploadImg、draft_add / draft_update。
 
+近期细化（阶段 7 完成项）：
+- 赞助/名片图注入抽成公共逻辑（`content/injectors/sponsor.ts`），任意站点提取后统一补 long.png/squre.png 并重排 sequence。
+- 图片上传链路：首图默认永久素材(`uploadCoverImage`)，其余走 `uploadArticleImage`；上传失败/缺封面会中断流程并透传错误到 Popup。
+- 排版：正文替换只处理正文图/赞助图，名片图只在推广区块末尾渲染；推广区块文案与旧版一致。
+- 标题再生：若无翻译历史直接提示；再生 prompt 明确“之前标题不满意”并重述约束；若已有草稿，调用 `draft_update` 同步公众号标题。
+
 ## State & Storage
 - Storage Adapter：封装 `chrome.storage.sync`。
 - Memory Store：按 tabId 保存/合并/清理 WorkflowContext。
 - Token 策略：stable_token 缓存/过期/forceRefresh/并发去重，错误码透传。
 
 ## Content Extraction
-- 适配器接口与注册表；每站点独立适配器（如 realtor.com）；jsdom 夹具测试；通用 fallback。
+- 适配器接口与注册表；每站点独立适配器（如 realtor.com）；jsdom 夹具测试；当前版本不提供通用 fallback，未注册域名直接返回空并由前端提示“不支持”。
 
 ## Background Orchestration
 - Service Worker 监听消息/端口，驱动“Extraction → Translation → Upload → Format → Publish”流水线，状态机与重试策略。
 
 ## UI (Popup / Options)
 - Options：API Key/AppId 配置、遮罩显示、token 刷新。
-- Popup：状态展示、重试/标题再生、导出触发（待实现）。
+- Popup：页面加载时内容脚本自动提取正文/标题并上报，Popup 打开即可显示标题与计数；“提取”按钮用于启动后续流水线（翻译→标题生成→图片上传→排版→草稿创建），状态展示、重试/标题再生、导出触发（导出仍为占位）。
 
 ## Manifest & Build Outputs
 - 多入口对应 dist：background.js / content.js / popup/index.html / options/index.html。
