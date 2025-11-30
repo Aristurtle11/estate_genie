@@ -39,7 +39,8 @@ async function loadSettings() {
     };
     if (s.wechatAppId) $input('appid').value = s.wechatAppId;
     if (s.wechatAppSecret) $input('secret').value = s.wechatAppSecret;
-    if (s.geminiApiKey) $input('gemini-key').value = s.geminiApiKey;
+    // 遮罩值不能当成真实值回写，否则保存时会覆盖掉真 Key
+    $input('gemini-key').value = '';
     if (s.geminiModel) $input('gemini-model').value = s.geminiModel;
     showTokenMeta(s);
   }
@@ -89,13 +90,17 @@ document.getElementById('save-btn')?.addEventListener('click', () => {
 document.getElementById('save-gemini-btn')?.addEventListener('click', () => {
   const geminiKey = $input('gemini-key').value.trim();
   const geminiModel = $input('gemini-model').value;
-  if (!geminiKey) {
-    setStatus('请填写 Gemini API Key', true);
+  // 允许只改模型不改 key：如果输入框为空，则不覆盖原有 key
+  if (!geminiKey && !geminiModel) {
+    setStatus('请填写 Gemini API Key 或选择模型', true);
     return;
   }
+  const payload: Record<string, unknown> = { geminiModel };
+  if (geminiKey) payload.geminiApiKey = geminiKey;
+
   setStatus('保存 Gemini 配置中...');
   chrome.runtime
-    .sendMessage({ type: MessageType.SaveSettings, payload: { geminiApiKey: geminiKey, geminiModel } })
+    .sendMessage({ type: MessageType.SaveSettings, payload })
     .then((resp) => {
       if (!resp?.ok) {
         setStatus(`保存失败：${resp?.error ?? 'unknown'}`, true);
