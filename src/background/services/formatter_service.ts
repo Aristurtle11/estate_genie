@@ -72,7 +72,7 @@ export class FormatterService implements IFormatterService {
 }
 
 const IMG_STYLE = 'max-width:100%;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.08);margin:12px 0;';
-const P_STYLE = 'margin:8px 0;line-height:1.75;color:#111827;font-size:16px;';
+const P_STYLE = 'margin:0 0 1.2em 0;line-height:1.75;color:#111827;font-size:16px;';
 
 // 微信公众号需要显式设置 font-size 和 font-weight，否则标题样式会丢失
 const HEADING_STYLES: Record<number, string> = {
