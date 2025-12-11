@@ -133,8 +133,12 @@ export function createController(deps: ControllerDeps): Controller {
       }
       return { ok: false, error: 'no_items' };
     },
-    [MessageType.GetContent]: async (_payload, { sender, deps }) => {
-      const tabId = await resolveTabId(undefined, sender.tab?.id);
+    [MessageType.GetContent]: async (payload, { sender, deps }) => {
+      // 优先从 payload 获取 tabId，因为 popup 的 sender.tab 是 undefined
+      const tabId = await resolveTabId(
+        (payload as { tabId?: number } | undefined)?.tabId,
+        sender.tab?.id
+      );
       const ctx = tabId ? deps.store.getContext(tabId) : undefined;
       return { payload: ctx ?? null };
     },

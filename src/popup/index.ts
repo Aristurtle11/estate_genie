@@ -279,8 +279,15 @@ function connectPort() {
 
 async function requestState() {
   try {
-    await chrome.runtime.sendMessage({ type: MessageType.RequestState });
-    const resp = await chrome.runtime.sendMessage({ type: MessageType.GetContent });
+    // 先获取当前活动 tab 的 ID，因为 popup 的 sender 没有 tab 信息
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tabId = tab?.id;
+    if (!tabId) {
+      state.error = '无法获取当前标签页';
+      return;
+    }
+    await chrome.runtime.sendMessage({ type: MessageType.RequestState, payload: { tabId } });
+    const resp = await chrome.runtime.sendMessage({ type: MessageType.GetContent, payload: { tabId } });
     if (resp?.payload) {
       state.ctx = resp.payload as WorkflowContext;
       if (!state.originalTitle && state.ctx?.title) {
