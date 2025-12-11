@@ -198,7 +198,7 @@ export class WorkflowManager {
     if (!ctx) return false;
 
     try {
-      const markdown = this.itemsToMarkdown(ctx.items);
+      const markdown = this.itemsToMarkdown(ctx.items, ctx.title);
       const fallbackTitle = ctx.title ?? '未命名';
       const translationResult = await this.deps.translator.translateArticle({
         markdownContent: markdown,
@@ -453,10 +453,13 @@ export class WorkflowManager {
     }
   }
 
-  private itemsToMarkdown(items: ArticleItem[]): string {
+  private itemsToMarkdown(items: ArticleItem[], titleToExclude?: string): string {
     return items
       .map((item) => {
-        if (item.kind === 'heading') return `${'#'.repeat(item.level)} ${item.text}`;
+        if (item.kind === 'heading') {
+          if (titleToExclude && item.text.trim() === titleToExclude.trim()) return '';
+          return `${'#'.repeat(item.level)} ${item.text}`;
+        }
         if (item.kind === 'paragraph') return item.text;
         if (item.kind === 'image') {
           // 名片图仅用于推广区块，不参与正文翻译/排版

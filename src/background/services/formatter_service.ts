@@ -73,7 +73,16 @@ export class FormatterService implements IFormatterService {
 
 const IMG_STYLE = 'max-width:100%;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.08);margin:12px 0;';
 const P_STYLE = 'margin:8px 0;line-height:1.75;color:#111827;font-size:16px;';
-const H_STYLE = 'margin:14px 0 8px 0;color:#0f172a;line-height:1.4;';
+
+// 微信公众号需要显式设置 font-size 和 font-weight，否则标题样式会丢失
+const HEADING_STYLES: Record<number, string> = {
+  1: 'font-size:24px;color:#2c3e50;font-weight:600;line-height:1.2;letter-spacing:1px;text-align:center;margin:0.5em 0;',
+  2: 'font-size:20px;color:#2c3e50;font-weight:600;line-height:1.3;margin:1.5em 0 0.8em;',
+  3: 'font-size:18px;color:#2c3e50;font-weight:600;line-height:1.4;margin:1.2em 0 0.6em;',
+  4: 'font-size:16px;color:#555555;font-weight:600;line-height:1.5;margin:1em 0 0.5em;',
+  5: 'font-size:15px;color:#555555;font-weight:600;line-height:1.5;margin:0.8em 0 0.4em;',
+  6: 'font-size:14px;color:#555555;font-weight:600;line-height:1.5;margin:0.6em 0 0.3em;',
+};
 
 function escapeHtml(input: string) {
   return input
@@ -99,7 +108,8 @@ function markdownToHtml(md: string): string {
     if (headingMatch) {
       const level = Math.min(6, headingMatch[1].length);
       const content = inlineFormat(headingMatch[2]);
-      out.push(`<h${level} style="${H_STYLE}">${content}</h${level}>`);
+      const headingStyle = HEADING_STYLES[level] || HEADING_STYLES[2];
+      out.push(`<h${level} style="${headingStyle}">${content}</h${level}>`);
       i += 1;
       continue;
     }

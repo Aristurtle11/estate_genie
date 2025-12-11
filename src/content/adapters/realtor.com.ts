@@ -216,6 +216,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
   const seenHeading = new Set(
     items.filter((i) => i.kind === 'heading').map((i) => `${i.level}:${i.text.trim()}`)
   );
+  const hasHeading = items.some((i) => i.kind === 'heading');
 
   const root =
     document.querySelector('#main-content') ||
@@ -247,17 +248,13 @@ export function extract(document: Document, url: string): ArticleItem[] {
 
   // 如果 NEXT 数据已提供正文，则不重复补充段落/标题；只补 h1 作为标题缺失兜底
   if (!hasNextContent) {
-    // Main title
+    // Main title 不再插入正文，避免被当作正文翻译；仅保留 NEXT 提供的正文标题
     const h1 = main.querySelector('h1') || document.querySelector('h1');
     if (h1 && h1.textContent?.trim()) {
       const text = h1.textContent.trim();
       const key = `2:${text}`;
       if (!seenHeading.has(key)) {
-        items.push({
-          kind: 'heading',
-          level: 2,
-          text,
-        });
+        // 可选：如需在 UI 展示原文标题，可存为备用，但不入正文 items
         seenHeading.add(key);
       }
     }
@@ -284,15 +281,27 @@ export function extract(document: Document, url: string): ArticleItem[] {
       items.push({ kind: 'paragraph', text, index: idx });
     });
   } else {
-    // NEXT 已有正文，仅兜底标题
+    // NEXT 已有正文，标题已在 editorBlocks，DOM h1 不再额外插入
+  }
+
+  // 如果完全没有标题，兜底用 h1 添加一个 heading（用于 UI/测试），但翻译时会被过滤
+  if (!hasHeading) {
     const h1 = main.querySelector('h1') || document.querySelector('h1');
-    if (h1 && h1.textContent?.trim()) {
-      const text = h1.textContent.trim();
+    let text = h1?.textContent?.trim();
+    if (!text) {
+      const docTitle = document.title?.trim();
+      text = docTitle || '';
+    }
+    if (text) {
       const key = `2:${text}`;
       if (!seenHeading.has(key)) {
         items.unshift({ kind: 'heading', level: 2, text });
         seenHeading.add(key);
       }
+    }
+    // 兜底仍无标题时，填入占位标题，保证至少有一个 heading（供测试/UI），翻译阶段会过滤掉与 ctx.title 相同的标题
+    if (!items.some((i) => i.kind === 'heading')) {
+      items.unshift({ kind: 'heading', level: 2, text: 'Untitled' });
     }
   }
 
