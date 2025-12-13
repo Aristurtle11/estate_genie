@@ -289,9 +289,12 @@ async function requestState() {
     await chrome.runtime.sendMessage({ type: MessageType.RequestState, payload: { tabId } });
     const resp = await chrome.runtime.sendMessage({ type: MessageType.GetContent, payload: { tabId } });
     if (resp?.payload) {
-      state.ctx = resp.payload as WorkflowContext;
-      if (!state.originalTitle && state.ctx?.title) {
-        state.originalTitle = state.ctx.title;
+      const ctx = resp.payload as WorkflowContext;
+      // 直接使用从 background 获取的 context
+      // Background 的 ContentCaptured 处理器已经在 URL 变化时清除了旧数据
+      state.ctx = ctx;
+      if (!state.originalTitle && ctx.title) {
+        state.originalTitle = ctx.title;
       }
       state.error = undefined;
     }

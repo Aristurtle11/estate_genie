@@ -76,6 +76,11 @@ export function createController(deps: ControllerDeps): Controller {
       if (!tabId) return { ok: false, error: 'tab_missing' };
       const p = payload as { sourceUrl: string; items: ArticleItem[]; capturedAt: string; title?: string };
       log('[bg] content-captured', { tabId, items: p.items.length, title: p.title });
+
+      // 始终清除旧的 context，确保新页面的数据完全替换旧页面的数据
+      // 这样可以避免旧的 translation、formatted 等字段残留
+      deps.store.clearContext(tabId);
+
       deps.store.updateContext(tabId, {
         sourceUrl: p.sourceUrl,
         items: p.items,
@@ -114,11 +119,12 @@ export function createController(deps: ControllerDeps): Controller {
         sender.tab?.id
       );
       if (!tabId) return { ok: false, error: 'tab_missing' };
-      const ctx = deps.store.getContext(tabId);
-      if (!ctx || !ctx.items || ctx.items.length === 0) {
-        const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
-        if (!resp?.ok) return resp ?? { ok: false, error: 'no_response' };
-      }
+
+      // 始终重新从内容脚本提取内容，确保使用当前页面的最新数据
+      // 不要依赖缓存的 items，因为用户可能已经导航到新页面
+      const resp = await chrome.tabs.sendMessage(tabId, { type: MessageType.RunExtraction });
+      if (!resp?.ok) return resp ?? { ok: false, error: 'no_response' };
+
       const latest = deps.store.getContext(tabId);
       if (latest && latest.items.length > 0) {
         await deps.workflow.start(tabId, {
