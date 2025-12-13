@@ -85,21 +85,38 @@ export class TranslatorService implements ITranslatorService {
   constructor(
     private readonly client: GeminiClient,
     private readonly settings: () => Promise<AppSettings>
-  ) {}
+  ) { }
 
   private async getModel(): Promise<string> {
     const s = await this.settings();
     return s.geminiModel || 'gemini-2.5-pro';
   }
 
-  private mergeConfig(defaults: GenerationConfig, overrides?: GenerationConfig) {
+  /**
+   * 根据模型类型获取合适的 thinkingBudget
+   * - gemini-2.5-pro: 24567 (开启思考)
+   * - gemini-2.5-flash: 0 (不思考)
+   */
+  private getThinkingBudgetForModel(model: string): number {
+    if (model.includes('flash')) {
+      return 0; // flash 模型不使用思考
+    }
+    return 24567; // pro 模型使用思考
+  }
+
+  private mergeConfig(defaults: GenerationConfig, overrides?: GenerationConfig, model?: string) {
+    // 如果提供了模型名称，根据模型动态设置 thinkingBudget
+    const thinkingBudget = model
+      ? this.getThinkingBudgetForModel(model)
+      : (overrides?.thinkingBudget ?? defaults.thinkingBudget);
+
     return {
       temperature: overrides?.temperature ?? defaults.temperature,
       topP: overrides?.topP ?? defaults.topP,
       topK: overrides?.topK ?? defaults.topK,
       maxOutputTokens: overrides?.maxOutputTokens ?? defaults.maxOutputTokens,
       thinkingConfig: {
-        thinkingBudget: overrides?.thinkingBudget ?? defaults.thinkingBudget,
+        thinkingBudget,
       },
       systemInstruction: overrides?.systemInstruction,
     };
@@ -134,7 +151,7 @@ export class TranslatorService implements ITranslatorService {
   }): Promise<{ text: string; conversation: ChatHistory[] }> {
     await this.ensureApiKey();
     const model = await this.getModel();
-    const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config);
+    const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
     const promptTemplate = await this.loadPrompt();
     const userText = buildTranslationPrompt(promptTemplate, params.markdownContent, params);
     const userMessage = { role: 'user', parts: [{ text: userText }] } as ChatHistory[number];
@@ -156,7 +173,7 @@ export class TranslatorService implements ITranslatorService {
   }): Promise<{ title: string; history: ChatHistory[] }> {
     await this.ensureApiKey();
     const model = await this.getModel();
-    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config);
+    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
     const chat = this.client.createChat({ model, history: params.conversation });
     const prompt = buildTitlePrompt({
       fallbackTitle: params.fallbackTitle,
@@ -176,7 +193,7 @@ export class TranslatorService implements ITranslatorService {
     }
     await this.ensureApiKey();
     const model = await this.getModel();
-    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config);
+    const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
     const chat = this.client.createChat({ model, history: currentHistory });
     const prompt = [
       '之前生成的标题不够满意，请重新给出一个新的中文标题。',
@@ -220,11 +237,11 @@ export async function createGeminiClient(apiKey: string): Promise<GeminiClient> 
       const contents = Array.isArray(args.contents)
         ? (args.contents as unknown[])
         : [
-            {
-              role: 'user',
-              parts: [{ text: String(args.contents ?? '') }],
-            },
-          ];
+          {
+            role: 'user',
+            parts: [{ text: String(args.contents ?? '') }],
+          },
+        ];
       return call(args.model, contents, args.config);
     },
     createChat({ model, history }) {
