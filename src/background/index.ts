@@ -54,6 +54,8 @@ const wechat = new WeChatService(
 );
 const formatter = new FormatterService();
 const imageCache = new ImageCache(memoryStore);
+
+// 先创建 workflow（暂时没有 broadcast），稍后注入
 const workflow = new WorkflowManager({
   store: memoryStore,
   translator,
@@ -64,6 +66,11 @@ const workflow = new WorkflowManager({
 });
 
 const controller = createController({ settingsRepo, store: memoryStore, workflow, imageCache });
+
+// 将 controller 的 broadcast 方法注入到 workflow
+// 这样 workflow 状态变化时可以广播给 popup
+(workflow as any).deps.broadcast = controller.broadcast;
+
 
 chrome.runtime.onMessage.addListener((message: AnyMessage, sender, sendResponse) => {
   const result = validateMessage(message);
