@@ -57,18 +57,47 @@ export class WeChatProxyService implements IWeChatProxyService {
 
     private async callProxy<T>(endpoint: string, body: unknown): Promise<T> {
         const url = `${this.proxyBaseUrl}${endpoint}`;
-        const resp = await this.fetchImpl(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
+        const maxRetries = 3;
+        const retryDelayMs = 2000;
 
-        const json = (await resp.json()) as { errcode?: number; errmsg?: string } & Record<string, unknown>;
+        let lastError: Error | null = null;
 
-        if (json.errcode && json.errcode !== 0) {
-            throw new Error(json.errmsg || `wechat_error_${json.errcode}`);
+        for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                const resp = await this.fetchImpl(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                });
+
+                const json = (await resp.json()) as { errcode?: number; errmsg?: string } & Record<string, unknown>;
+
+                if (json.errcode && json.errcode !== 0) {
+                    throw new Error(json.errmsg || `wechat_error_${json.errcode}`);
+                }
+                return json as T;
+            } catch (err) {
+                lastError = err instanceof Error ? err : new Error(String(err));
+                const isNetworkError = lastError.message.includes('Failed to fetch') ||
+                    lastError.message.includes('CORS') ||
+                    lastError.message.includes('NetworkError') ||
+                    lastError.message.includes('network');
+
+                // Only retry on network errors (cold start), not on WeChat API errors
+                if (isNetworkError && attempt < maxRetries) {
+                    console.log(`[WeChatProxy] Retry ${attempt}/${maxRetries} after cold start error, waiting ${retryDelayMs}ms...`);
+                    await this.delay(retryDelayMs);
+                    continue;
+                }
+                throw lastError;
+            }
         }
-        return json as T;
+
+        throw lastError || new Error('Unknown error');
+    }
+
+    private delay(ms: number): Promise<void> {
+        return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
     async uploadCoverImage(blob: Blob, filename: string): Promise<{ mediaId: string; url: string }> {
