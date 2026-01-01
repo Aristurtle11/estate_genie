@@ -2,14 +2,16 @@ import type { ArticleItem, ImageAsset } from '@/types/models';
 import type { IMemoryStore } from '@/background/repositories/memory_store';
 
 export class ImageCache {
-  constructor(private readonly store: IMemoryStore) {}
+  constructor(private readonly store: IMemoryStore) { }
 
   /**
    * Initialize cache from extracted ArticleItems.
    */
   setFromItems(tabId: number, items: ArticleItem[]): ImageAsset[] {
     const images = items.filter((i): i is Extract<ArticleItem, { kind: 'image' }> => i.kind === 'image');
-    const normalized = this.normalize(images.map((img) => ({ ...img })));
+    // Filter out WebP images - WeChat API doesn't support WebP format (error 40005)
+    const supportedImages = images.filter((img) => !isWebpUrl(img.url));
+    const normalized = this.normalize(supportedImages.map((img) => ({ ...img })));
     this.store.updateContext(tabId, { cachedImages: normalized });
     return normalized;
   }
@@ -68,4 +70,12 @@ function normalizeUrl(src: string): string {
   } catch (_err) {
     return src;
   }
+}
+
+/**
+ * Check if URL points to a WebP image (not supported by WeChat API).
+ */
+function isWebpUrl(url: string): boolean {
+  if (!url) return false;
+  return /\.webp(\?|#|$)/i.test(url);
 }
