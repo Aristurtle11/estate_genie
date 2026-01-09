@@ -35,19 +35,16 @@ export interface GeminiClient {
 }
 
 const DEFAULT_TRANSLATE_CONFIG: GenerationConfig = {
-  temperature: 0.8,
-  topP: 0.8,
+  // Gemini 3 建议使用默认 temperature=1.0，不显式设置
   maxOutputTokens: 65536,
-  // 与旧工程保持一致：翻译阶段开启 thinking，预算 24567
-  thinkingBudget: 24567,
+  // Gemini 3 使用 thinkingLevel 替代 thinkingBudget
+  thinkingLevel: 'high',
 };
 
 const DEFAULT_TITLE_CONFIG: GenerationConfig = {
-  temperature: 0.7,
-  topP: 0.9,
   maxOutputTokens: 65536,
-  // 与旧工程翻译相同，开启思考预算
-  thinkingBudget: 24567,
+  // Gemini 3 使用 thinkingLevel 替代 thinkingBudget
+  thinkingLevel: 'high',
 };
 
 const TRANSLATE_PROMPT_PATH = 'asset/translate_prompts.txt';
@@ -89,34 +86,31 @@ export class TranslatorService implements ITranslatorService {
 
   private async getModel(): Promise<string> {
     const s = await this.settings();
-    return s.geminiModel || 'gemini-2.5-pro';
+    return s.geminiModel || 'gemini-3-pro-preview';
   }
 
   /**
-   * 根据模型类型获取合适的 thinkingBudget
-   * - gemini-2.5-pro: 24567 (开启思考)
-   * - gemini-2.5-flash: 0 (不思考)
+   * 根据模型类型获取合适的 thinkingLevel
+   * - gemini-3-pro: 'high' (深度推理)
+   * - gemini-3-flash: 'low' (快速响应)
    */
-  private getThinkingBudgetForModel(model: string): number {
+  private getThinkingLevelForModel(model: string): 'high' | 'low' {
     if (model.includes('flash')) {
-      return 0; // flash 模型不使用思考
+      return 'low'; // flash 模型使用低思考
     }
-    return 24567; // pro 模型使用思考
+    return 'high'; // pro 模型使用高思考
   }
 
   private mergeConfig(defaults: GenerationConfig, overrides?: GenerationConfig, model?: string) {
-    // 如果提供了模型名称，根据模型动态设置 thinkingBudget
-    const thinkingBudget = model
-      ? this.getThinkingBudgetForModel(model)
-      : (overrides?.thinkingBudget ?? defaults.thinkingBudget);
+    // 如果提供了模型名称，根据模型动态设置 thinkingLevel
+    const thinkingLevel = model
+      ? this.getThinkingLevelForModel(model)
+      : (overrides?.thinkingLevel ?? defaults.thinkingLevel ?? 'high');
 
     return {
-      temperature: overrides?.temperature ?? defaults.temperature,
-      topP: overrides?.topP ?? defaults.topP,
-      topK: overrides?.topK ?? defaults.topK,
       maxOutputTokens: overrides?.maxOutputTokens ?? defaults.maxOutputTokens,
       thinkingConfig: {
-        thinkingBudget,
+        thinkingLevel,
       },
       systemInstruction: overrides?.systemInstruction,
     };

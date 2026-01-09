@@ -58,7 +58,8 @@ export interface GenerationConfig {
   topP?: number;
   topK?: number;
   maxOutputTokens?: number;
-  thinkingBudget?: number; // maps to thinkingConfig.thinkingBudget
+  thinkingBudget?: number; // Gemini 2.5: maps to thinkingConfig.thinkingBudget
+  thinkingLevel?: 'high' | 'low' | 'medium' | 'minimal'; // Gemini 3: maps to thinkingConfig.thinkingLevel
   systemInstruction?: string;
 }
 

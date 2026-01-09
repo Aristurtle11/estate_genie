@@ -35,7 +35,7 @@ const STEP_ORDER: WorkflowStep[] = [
 ];
 
 export class WorkflowManager {
-  constructor(private readonly deps: WorkflowDeps) {}
+  constructor(private readonly deps: WorkflowDeps) { }
 
   getContext(tabId: number): WorkflowContext | undefined {
     return this.deps.store.getContext(tabId);
@@ -199,6 +199,7 @@ export class WorkflowManager {
 
     try {
       const markdown = this.itemsToMarkdown(ctx.items, ctx.title);
+      globalThis.console?.log?.('[workflow] === BEFORE TRANSLATION (first 2000 chars) ===\n', markdown.slice(0, 2000));
       const fallbackTitle = ctx.title ?? '未命名';
       const translationResult = await this.deps.translator.translateArticle({
         markdownContent: markdown,
@@ -209,6 +210,7 @@ export class WorkflowManager {
         typeof translationResult === 'string'
           ? translationResult
           : translationResult?.text ?? '';
+      globalThis.console?.log?.('[workflow] === AFTER TRANSLATION (first 2000 chars) ===\n', translatedText.slice(0, 2000));
       const conversation =
         typeof translationResult === 'string'
           ? []

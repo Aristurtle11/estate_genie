@@ -20,7 +20,6 @@ export default defineConfig({
         background: 'src/background/index.ts',
         content: 'src/content/index.ts',
         popup: 'src/popup/index.html',
-        options: 'src/options/index.html',
       },
       output: {
         entryFileNames: '[name].js',
