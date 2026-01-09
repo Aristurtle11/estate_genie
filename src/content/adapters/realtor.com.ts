@@ -352,14 +352,34 @@ function toAbsoluteUrl(src: string, baseUrl: string): string {
   }
 }
 
+/**
+ * 将 rdcpix.com 图片 URL 转换为高分辨率 JPG 格式
+ * -w343_q80.webp → -w925_q80.jpg
+ * srd_q80.jpg → srd-w925_q80.jpg
+ */
+function toHighResJpg(src: string): string {
+  if (!src.includes('rdcpix.com')) return src;
+  let result = src;
+  // Convert webp to high-res jpg: -w343_q80.webp → -w925_q80.jpg
+  result = result.replace(/-w\d+_q\d+\.webp$/i, '-w925_q80.jpg');
+  // If already jpg but low res, upgrade: -w343_q80.jpg → -w925_q80.jpg
+  result = result.replace(/-w\d+_q80\.jpg$/i, '-w925_q80.jpg');
+  // Handle URLs without width spec but with _q80: srd_q80.jpg → srd-w925_q80.jpg
+  if (result.includes('srd_q80') && !result.includes('-w')) {
+    result = result.replace('srd_q80', 'srd-w925_q80');
+  }
+  return result;
+}
+
 function normalizeUrl(src: string): string {
   try {
     const u = new URL(src);
     u.hash = '';
     u.search = ''; // 去除尺寸/裁剪等 query，避免同图多 URL
-    return u.toString();
+    // 转换为高分辨率 JPG
+    return toHighResJpg(u.toString());
   } catch (_err) {
-    return src;
+    return toHighResJpg(src);
   }
 }
 
