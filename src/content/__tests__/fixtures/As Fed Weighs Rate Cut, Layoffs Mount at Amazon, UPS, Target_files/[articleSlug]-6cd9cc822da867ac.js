@@ -1,2 +1,0 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[9395],{30242:function(n,u,_){"use strict";_.r(u),_.d(u,{__N_SSG:function(){return e}});var t=_(57432),e=!0;u.default=t.DC},16171:function(n,u,_){(window.__NEXT_P=window.__NEXT_P||[]).push(["/news/[category]/[articleSlug]",function(){return _(30242)}])}},function(n){n.O(0,[3714,3128,2270,8242,6416,8442,1196,5658,2031,7738,4233,8310,9366,331,5106,257,1425,2888,9774,179],function(){return n(n.s=16171)}),_N_E=n.O()}]);
-//# sourceMappingURL=[articleSlug]-6cd9cc822da867ac.js.map
