@@ -33,6 +33,8 @@ describe('realtor.com adapter', () => {
     expect(hero.sequence).toBe(1);
     expect(hero.uploadStrategy).toBe('permanent');
     expect(hero.url).toContain('rdcpix.com');
+    expect(imgs.some((i) => (i as any).isSponsor)).toBe(false);
+    expect(imgs.some((i) => (i as any).isBusinessCard)).toBe(true);
   });
 
   it('handles another article sample', () => {

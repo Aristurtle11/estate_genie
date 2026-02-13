@@ -464,8 +464,8 @@ export class WorkflowManager {
         }
         if (item.kind === 'paragraph') return item.text;
         if (item.kind === 'image') {
-          // 名片图仅用于推广区块，不参与正文翻译/排版
-          if ((item as any).isBusinessCard) return '';
+          // 宣传图与名片图不参与正文翻译/排版；名片图只在文末区块渲染
+          if ((item as any).isBusinessCard || (item as any).isSponsor) return '';
           return `![${item.alt ?? ''}](${item.url})`;
         }
         return '';

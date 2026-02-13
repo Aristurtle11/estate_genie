@@ -17,6 +17,18 @@ const heading: ArticleItem = { kind: 'heading', level: 2, text: 'Title' };
 const para: ArticleItem = { kind: 'paragraph', text: 'Body' };
 const img1: ArticleItem = { kind: 'image', sequence: 1, url: 'http://a/img1.jpg' };
 const img2: ArticleItem = { kind: 'image', sequence: 2, url: 'http://a/img2.jpg' };
+const sponsorImg: ArticleItem = {
+  kind: 'image',
+  sequence: 3,
+  url: 'http://a/sponsor.jpg',
+  isSponsor: true,
+};
+const cardImg: ArticleItem = {
+  kind: 'image',
+  sequence: 4,
+  url: 'http://a/card.jpg',
+  isBusinessCard: true,
+};
 const items: ArticleItem[] = [heading, para, img1, img2];
 
 const makeManager = (overrides?: Partial<WorkflowManager['deps']>) => {
@@ -62,7 +74,9 @@ const getWorkflow = (ctx: WorkflowContext | undefined) => ({
 describe('WorkflowManager', () => {
   it('runs happy path to complete', async () => {
     const { manager, store, broadcast } = makeManager();
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(8), headers: { get: () => 'image/jpeg' } });
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(8), headers: { get: () => 'image/jpeg' } });
     const ctx = await manager.start(1, { sourceUrl: 'https://x', items });
     const wf = getWorkflow(ctx);
     expect(wf.status).toBe('success');
@@ -99,5 +113,23 @@ describe('WorkflowManager', () => {
     expect(ctx?.titleTask?.text).toBe('新的标题');
     expect(ctx?.workflow?.currentStep).toBe(beforeStep);
     expect(ctx?.cachedImages).toEqual(beforeImages);
+  });
+
+  it('excludes sponsor and business card images from translation markdown', async () => {
+    const { manager, translator } = makeManager();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(8),
+      headers: { get: () => 'image/jpeg' },
+    });
+    const mixedItems: ArticleItem[] = [heading, para, img1, sponsorImg, cardImg];
+
+    await manager.start(1, { sourceUrl: 'https://x', items: mixedItems });
+
+    const args = translator.translateArticle.mock.calls[0]?.[0];
+    const markdown = args?.markdownContent ?? '';
+    expect(markdown).toContain('http://a/img1.jpg');
+    expect(markdown).not.toContain('http://a/sponsor.jpg');
+    expect(markdown).not.toContain('http://a/card.jpg');
   });
 });

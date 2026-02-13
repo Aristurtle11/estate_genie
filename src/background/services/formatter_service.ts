@@ -161,31 +161,10 @@ function renderBusinessCardSection(images: ImageAsset[]): string {
   const title = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">刘云飞 注册房地产经纪人</p>`;
   const credentialTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【专业资质】</p>`;
   const credentialText = `<p style="${BUSINESS_TEXT_STYLE}">佛罗里达州MLS认证会员 • 美国房地产经纪人协会（NAR）认证会员 • 奥兰多迪士尼区房地产委员会（OCAR）核心成员</p>`;
-  const advantageTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【核心优势】</p>`;
-  const advantages = [
-    {
-      label: '以数据驱动决策',
-      text: '依托MLS实时交易数据库，提供深度市场趋势分析及智能化定价策略。',
-    },
-    {
-      label: '以专业创造价值',
-      text: '运用结构化谈判体系与风险管控模型，实现客户资产优化配置。',
-    },
-    {
-      label: '以诚信铸就口碑',
-      text: '恪守NAR职业道德准则，建立全透明化服务流程，全程法律文件备案可溯。',
-    },
-  ]
-    .map(
-      ({ label, text }) =>
-        `<p style="${BUSINESS_TEXT_STYLE}"><span style="text-decoration:underline;font-weight:600;">${escapeHtml(label)}</span>：${escapeHtml(text)}</p>`
-    )
-    .join('\n');
   const scopeTitle = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">【服务范畴】</p>`;
   const scopeText = `<p style="${BUSINESS_CENTER_TITLE_STYLE}">住宅买卖 | 土地投资 | 房屋租赁管理 | 商业地产买卖</p>`;
-  const closing = `<p style="${BUSINESS_TEXT_STYLE};font-weight:700;">深耕一城，精研一事。我们以二十年在地沉淀，为每位客户构建定制化房地产解决方案。</p>`;
 
-  return `\n<div style="${BUSINESS_WRAPPER_STYLE}">\n${imageBlock}\n${title}\n${credentialTitle}\n${credentialText}\n${advantageTitle}\n${advantages}\n${scopeTitle}\n${scopeText}\n${closing}\n</div>`;
+  return `\n<div style="${BUSINESS_WRAPPER_STYLE}">\n${imageBlock}\n${title}\n${credentialTitle}\n${credentialText}\n${scopeTitle}\n${scopeText}\n</div>`;
 }
 
 function inlineFormat(text: string): string {
