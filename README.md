@@ -2,7 +2,6 @@
 
 ## 快速开始（10 行内）
 ```bash
-cd chrome_extension_refact
 npm install
 npm run build
 # 加载扩展：chrome://extensions -> 打开开发者模式 -> 加载已解压 -> 选择 dist

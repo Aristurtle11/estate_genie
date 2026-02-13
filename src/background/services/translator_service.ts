@@ -70,7 +70,7 @@ function buildTitlePrompt(meta: { fallbackTitle?: string; sourceUrl?: string }) 
     '基于以上已翻译成中文的文章内容，请提供一个吸引人的中文标题。',
     '要求：',
     '1. 标题需准确概括文章核心观点；',
-    '2. 使用简洁有力的语言，长度控制在 64 个汉字以内；',
+    '2. 使用简洁有力的语言，标题总字符数不超过 50 个（包含标点符号、数字、汉字、英文与空格）；',
     '3. 不要返回序号、引号或其他装饰符，仅输出标题文本；',
   ];
   if (meta.fallbackTitle) lines.push(`原文标题（仅供参考）：${meta.fallbackTitle}`);
@@ -192,7 +192,7 @@ export class TranslatorService implements ITranslatorService {
     const prompt = [
       '之前生成的标题不够满意，请重新给出一个新的中文标题。',
       '要求：',
-      '1. 准确概括文章核心观点，长度 ≤ 64 字；',
+      '1. 准确概括文章核心观点，标题总字符数不超过 50 个（包含标点符号、数字、汉字、英文与空格）；',
       '2. 语言简洁有力、吸引人；',
       '3. 不要序号、不要引号或其他装饰符，仅输出标题文本；',
     ];
