@@ -149,7 +149,7 @@ export interface AppSettings {
   wechatProxyUrl?: string; // e.g., https://wechat-proxy-xxx.sh.run.tcloudbase.com
   wechatUseProxy?: boolean; // true = use proxy, false = direct API (needs IP whitelist)
   geminiApiKey?: string;
-  geminiModel?: string; // default gemini-2.5-pro
+  geminiModel?: string; // default gemini-3.1-pro-preview
   geminiTemperature?: number;
   geminiTopP?: number;
   geminiTopK?: number;
