@@ -52,8 +52,10 @@ const DEFAULT_TITLE_CONFIG: GenerationConfig = {
 };
 
 const TRANSLATE_PROMPT_PATH = 'asset/translate_prompts.txt';
-let cachedPrompt: string | null = null;
-let loadingPrompt: Promise<string> | null = null;
+const TITLE_PROMPT_PATH = 'asset/title_prompts.txt';
+const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
+const cachedPrompts = new Map<string, string>();
+const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-pro-preview';
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
@@ -74,15 +76,13 @@ function buildTranslationPrompt(
   return parts.join('\n');
 }
 
-function buildTitlePrompt(meta: { fallbackTitle?: string; sourceUrl?: string }) {
-  const lines = [
-    '基于以上已翻译成中文的文章内容，请提供一个吸引人的中文标题。',
-    '要求：',
-    '1. 标题需准确概括文章核心观点，明确文章所描述的是“美国”相关的信息；',
-    '2. 使用简洁有力的语言，标题总字符数不超过 50 个（包含标点符号、数字、汉字、英文与空格）；',
-    '3. 不要返回序号、引号或其他装饰符，仅输出标题文本；',
-  ];
-  if (meta.fallbackTitle) lines.push(`原文标题（仅供参考）：${meta.fallbackTitle}`);
+function buildPromptFromTemplate(
+  template: string,
+  meta: { fallbackTitle?: string; sourceUrl?: string },
+  fallbackTitleLabel: string
+) {
+  const lines = [template.trim()];
+  if (meta.fallbackTitle) lines.push(`${fallbackTitleLabel}${meta.fallbackTitle}`);
   if (meta.sourceUrl) lines.push(`原文链接：${meta.sourceUrl}`);
   return lines.join('\n');
 }
@@ -130,20 +130,23 @@ export class TranslatorService implements ITranslatorService {
     };
   }
 
-  private async loadPrompt(): Promise<string> {
-    if (cachedPrompt) return cachedPrompt;
-    if (loadingPrompt) return loadingPrompt;
-    loadingPrompt = (async () => {
-      const url = chrome.runtime.getURL(TRANSLATE_PROMPT_PATH);
+  private async loadPrompt(promptPath: string): Promise<string> {
+    const cached = cachedPrompts.get(promptPath);
+    if (cached) return cached;
+    const loading = loadingPrompts.get(promptPath);
+    if (loading) return loading;
+    const pending = (async () => {
+      const url = chrome.runtime.getURL(promptPath);
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`unable_to_load_prompt_${resp.status}`);
       const text = await resp.text();
-      cachedPrompt = text;
+      cachedPrompts.set(promptPath, text);
       return text;
     })().finally(() => {
-      loadingPrompt = null;
+      loadingPrompts.delete(promptPath);
     });
-    return loadingPrompt;
+    loadingPrompts.set(promptPath, pending);
+    return pending;
   }
 
   private async ensureApiKey() {
@@ -160,7 +163,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
-    const promptTemplate = await this.loadPrompt();
+    const promptTemplate = await this.loadPrompt(TRANSLATE_PROMPT_PATH);
     const userText = buildTranslationPrompt(promptTemplate, params.markdownContent, params);
     const userMessage: ChatHistory = { role: 'user', parts: [{ text: userText }] };
     const resp = await this.client.generateContent({
@@ -183,10 +186,11 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
     const chat = this.client.createChat({ model, history: params.conversation });
-    const prompt = buildTitlePrompt({
+    const promptTemplate = await this.loadPrompt(TITLE_PROMPT_PATH);
+    const prompt = buildPromptFromTemplate(promptTemplate, {
       fallbackTitle: params.fallbackTitle,
       sourceUrl: params.sourceUrl,
-    });
+    }, '原文标题（仅供参考）：');
     const result = await chat.sendMessage({ message: prompt, config: mergedConfig });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
     return { title: result.text, history: result.history };
@@ -203,16 +207,9 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
     const chat = this.client.createChat({ model, history: currentHistory });
-    const prompt = [
-      '之前生成的标题不够满意，请重新给出一个新的中文标题。',
-      '要求：',
-      '1. 准确概括文章核心观点，标题总字符数不超过 50 个（包含标点符号、数字、汉字、英文与空格）；',
-      '2. 语言简洁有力、吸引人；',
-      '3. 不要序号、不要引号或其他装饰符，仅输出标题文本；',
-    ];
-    if (meta?.fallbackTitle) prompt.push(`原文标题（仅参考）：${meta.fallbackTitle}`);
-    if (meta?.sourceUrl) prompt.push(`原文链接：${meta.sourceUrl}`);
-    const result = await chat.sendMessage({ message: prompt.join('\n'), config: mergedConfig });
+    const promptTemplate = await this.loadPrompt(REGENERATE_TITLE_PROMPT_PATH);
+    const prompt = buildPromptFromTemplate(promptTemplate, meta ?? {}, '原文标题（仅参考）：');
+    const result = await chat.sendMessage({ message: prompt, config: mergedConfig });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
     return { title: result.text, history: result.history };
   }
