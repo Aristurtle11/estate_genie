@@ -54,4 +54,20 @@ describe('realtor.com adapter', () => {
     expect(hero.url).toBe('https://na.rdcpix.com/cf09192c71f1b79ae238f12efba6bce6w-c2609158470srd-w925_q80.jpg');
     expect(hero.url).not.toMatch(/\.webp(\?|#|$)/);
   });
+
+  it('prefers metadata hero image over sponsor logo-like images', () => {
+    const dom = loadFixture('Home_loan.html');
+    const items = extract(dom.window.document, dom.window.location.href);
+    const imgs = items.filter((i) => i.kind === 'image');
+
+    expect(imgs.length).toBeGreaterThan(0);
+
+    const hero = imgs[0];
+    expect(hero.sequence).toBe(1);
+    expect(hero.uploadStrategy).toBe('permanent');
+    expect(hero.alt).toBe('For sale sign');
+    expect(hero.url).toBe('https://na.rdcpix.com/a262e7d2571c6aa8307661ca29b592dbw-c1513432472srd-w925_q80.jpg');
+    expect(hero.url).not.toContain('aa0e1e014bb9d69aa38b74ff81fecca5');
+    expect(imgs.some((img) => img.url.includes('aa0e1e014bb9d69aa38b74ff81fecca5'))).toBe(false);
+  });
 });

@@ -13,6 +13,11 @@ const getAttr = (el: Element, names: string[]) => {
   return null;
 };
 
+type HeroCandidate = {
+  src: string;
+  alt?: string;
+};
+
 function pickMainColumn(root: Element): Element {
   const cols = Array.from(root.querySelectorAll('[class*="Col__StyledCol"], [data-testid="article-body"]'));
   if (!cols.length) return root;
@@ -132,6 +137,63 @@ function extractFromNextData(document: Document, pageUrl: string): ArticleItem[]
   return items.length ? items : null;
 }
 
+function extractHeroFromMetadata(document: Document, pageUrl: string): HeroCandidate | null {
+  const rawSrc =
+    document.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
+    document.querySelector('meta[name="twitter:image"]')?.getAttribute('content');
+  if (!rawSrc) return null;
+
+  const src = normalizeUrl(toAbsoluteUrl(rawSrc, pageUrl));
+  if (!src) return null;
+
+  const alt =
+    findMatchingImageAlt(document, src, pageUrl) ||
+    document.querySelector('meta[property="og:image:alt"]')?.getAttribute('content')?.trim() ||
+    undefined;
+
+  return { src, alt };
+}
+
+function findMatchingImageAlt(document: Document, targetUrl: string, pageUrl: string): string | undefined {
+  const images = Array.from(document.querySelectorAll('img'));
+  for (const img of images) {
+    const rawSrc = getAttr(img, ['data-src', 'src']);
+    if (!rawSrc) continue;
+    const normalized = normalizeUrl(toAbsoluteUrl(rawSrc, pageUrl));
+    if (normalized !== targetUrl) continue;
+    const alt = img.getAttribute('alt')?.trim();
+    if (alt) return alt;
+  }
+  return undefined;
+}
+
+function isSponsorLikeImage(img: Element, main: Element): boolean {
+  const alt = img.getAttribute('alt')?.trim().toLowerCase() || '';
+  if (alt.includes('logo')) return true;
+
+  const keywords = ['powered by', 'sponsor', 'sponsored', 'attribution', 'partner'];
+  const docBody = img.ownerDocument?.body;
+  let node: Element | null = img;
+  while (node && node !== main && node !== docBody) {
+    const text = node.textContent?.trim().toLowerCase() || '';
+    if (keywords.some((keyword) => text.includes(keyword))) return true;
+    const cls = Array.from(node.classList).join(' ').toLowerCase();
+    if (
+      keywords.some(
+        (keyword) =>
+          cls.includes(keyword) ||
+          cls.includes(keyword.replace(/\s+/g, '-')) ||
+          cls.includes(keyword.replace(/\s+/g, ''))
+      )
+    ) {
+      return true;
+    }
+    node = node.parentElement;
+  }
+
+  return false;
+}
+
 export function extract(document: Document, url: string): ArticleItem[] {
   // 1) 优先使用 NEXT 数据；如果已拿到正文块，就只补缺图片和必要标题
   const nextItems = extractFromNextData(document, url) ?? [];
@@ -161,19 +223,20 @@ export function extract(document: Document, url: string): ArticleItem[] {
   const main = pickMainColumn(root);
 
   // Hero image
+  const metadataHero = extractHeroFromMetadata(document, url);
   const heroImg =
     main.querySelector('[data-testid="article-hero-featured-image"] img') ||
     root.querySelector('[data-testid="article-hero-featured-image"] img') ||
     root.querySelector('img[data-testid="picture-img"]');
   const heroSrcRaw = heroImg ? getAttr(heroImg, ['data-src', 'src']) : null;
-  const heroSrc = heroSrcRaw ? normalizeUrl(toAbsoluteUrl(heroSrcRaw, url)) : null;
+  const heroSrc = metadataHero?.src || (heroSrcRaw ? normalizeUrl(toAbsoluteUrl(heroSrcRaw, url)) : null);
   const heroBase = heroSrc ? basename(heroSrc) : null;
-  if (heroImg && heroSrc && heroBase && !seenBasename.has(heroBase)) {
+  if (heroSrc && heroBase && !seenBasename.has(heroBase)) {
     items.unshift({
       kind: 'image',
       sequence: 1,
       url: heroSrc,
-      alt: heroImg.getAttribute('alt') || undefined,
+      alt: metadataHero?.alt || heroImg?.getAttribute('alt') || undefined,
       uploadStrategy: 'permanent',
     });
     seenBasename.add(heroBase);
@@ -254,6 +317,7 @@ export function extract(document: Document, url: string): ArticleItem[] {
     main.querySelectorAll('figure img, img[data-testid="picture-img"], img[src*="rdcpix.com"]')
   ).filter((img) => {
     if (isInSidebar(img)) return false;
+    if (isSponsorLikeImage(img, main)) return false;
     return main.contains(img) || !!img.closest('[data-testid="article-body"]') || !!img.closest('article');
   });
   inlineImgs.forEach((img) => {
