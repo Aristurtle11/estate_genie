@@ -38,3 +38,4 @@ Thumbs.db
 
 # ---- Test snapshots (opt-in later if needed)
 __snapshots__/
+src/content/__tests__/fixtures/

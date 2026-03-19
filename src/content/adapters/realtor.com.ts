@@ -95,7 +95,8 @@ function extractFromNextData(document: Document, pageUrl: string): ArticleItem[]
   let imgSeq = 1;
   let paraIdx = 0;
 
-  bestBlocks.forEach((b) => {
+  const blocks: any[] = bestBlocks;
+  blocks.forEach((b: any) => {
     switch (b.__typename) {
       case 'CoreHeading': {
         const text = stripHtml(b.renderedHtml || b.attributes?.content || '');

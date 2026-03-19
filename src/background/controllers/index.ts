@@ -3,6 +3,7 @@
 import type { SettingsRepository } from '@/background/repositories/settings_repository';
 import type { IMemoryStore } from '@/background/repositories/memory_store';
 import type { WorkflowManager } from '@/background/services/workflow_manager';
+import type { ImageCache } from '@/background/services/image_cache';
 import type { ArticleItem } from '@/types/models';
 
 import { MessageType, type AnyMessage } from '@/types/messages';
@@ -18,7 +19,7 @@ export type ControllerDeps = {
   settingsRepo: SettingsRepository;
   store: IMemoryStore;
   workflow: WorkflowManager;
-  imageCache: { get(tabId: number): unknown[] };
+  imageCache: Pick<ImageCache, 'get'> & { setFromItems?: (tabId: number, items: ArticleItem[]) => unknown };
 };
 
 export type Controller = {
@@ -53,7 +54,7 @@ export function createController(deps: ControllerDeps): Controller {
     });
   };
 
-  const handlers: Record<MessageType, Handler> = {
+  const handlers: Partial<Record<MessageType, Handler>> = {
     [MessageType.GetSettings]: async (_payload, { deps: { settingsRepo } }) => {
       const settings = await settingsRepo.load();
       return { settings: settingsRepo.maskSecrets(settings) };

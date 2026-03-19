@@ -37,6 +37,7 @@ export interface ImageItem {
 export interface ImageAsset {
   sequence: number;
   url: string;
+  alt?: string;
   dataUrl?: string;
   mimeType?: string;
   size?: number;

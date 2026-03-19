@@ -5,7 +5,6 @@ import { stableTokenFetcher } from '@/background/services/wechat_token';
 import { createController } from '@/background/controllers';
 import { MemoryStore } from '@/background/repositories/memory_store';
 import { TranslatorService, createGeminiClient } from '@/background/services/translator_service';
-import { WeChatService } from '@/background/services/wechat_service';
 import { WeChatProxyService } from '@/background/services/wechat_proxy_service';
 import { FormatterService } from '@/background/services/formatter_service';
 import { WorkflowManager } from '@/background/services/workflow_manager';
@@ -54,13 +53,6 @@ const DEFAULT_PROXY_URL = 'https://wechat-proxy-209755-7-1392526358.sh.run.tclou
 // Use proxy service by default (no IP whitelist needed)
 const wechatProxy = new WeChatProxyService(DEFAULT_PROXY_URL, fetch);
 
-// Keep direct service as fallback (requires IP whitelist)
-const wechatDirect = new WeChatService(
-  () => settingsRepo.getValidAccessToken(),
-  () => settingsRepo.refreshAccessToken(),
-  fetch
-);
-
 // Use proxy by default - can be switched via settings later
 const wechat = wechatProxy;
 
@@ -73,7 +65,6 @@ const workflow = new WorkflowManager({
   translator,
   wechat,
   formatter,
-  settingsRepo,
   imageCache,
 });
 

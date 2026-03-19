@@ -48,16 +48,12 @@ const makeManager = (overrides?: Partial<WorkflowManager['deps']>) => {
   const formatter = {
     format: vi.fn().mockReturnValue({ html: '<p>译文</p>', markdown: null }),
   };
-  const settingsRepo = {
-    load: vi.fn(),
-  } as { load: () => Promise<unknown> };
   const broadcast = vi.fn();
   const manager = new WorkflowManager({
     store,
     translator,
     wechat,
     formatter,
-    settingsRepo,
     imageCache,
     broadcast,
     ...(overrides ?? {}),

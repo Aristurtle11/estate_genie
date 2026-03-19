@@ -45,7 +45,7 @@ export interface MessageMap {
       | { ok: false; error: string };
   };
   [MessageType.GetContent]: {
-    request: undefined;
+    request: { tabId?: number } | undefined;
     response: { payload: WorkflowContext | null };
   };
   [MessageType.GetImages]: {
@@ -93,8 +93,8 @@ export interface MessageMap {
     response: { ok: boolean; error?: string };
   };
   [MessageType.RequestState]: {
-    request: undefined;
-    response: void;
+    request: { tabId?: number } | undefined;
+    response: { ok: boolean; error?: string };
   };
   [MessageType.ContentUpdated]: {
     request: { payload: WorkflowContext };

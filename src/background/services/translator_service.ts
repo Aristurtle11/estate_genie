@@ -15,7 +15,11 @@ export interface ITranslatorService {
   }): Promise<{ title: string; history: ChatHistory[] }>;
   regenerateTitle(
     currentHistory: ChatHistory[],
-    config?: GenerationConfig
+    meta?: {
+      sourceUrl?: string;
+      fallbackTitle?: string;
+      config?: GenerationConfig;
+    }
   ): Promise<{ title: string; history: ChatHistory[] }>;
 }
 
@@ -115,6 +119,9 @@ export class TranslatorService implements ITranslatorService {
       : (overrides?.thinkingLevel ?? defaults.thinkingLevel ?? 'high');
 
     return {
+      temperature: overrides?.temperature ?? defaults.temperature,
+      topP: overrides?.topP ?? defaults.topP,
+      topK: overrides?.topK ?? defaults.topK,
       maxOutputTokens: overrides?.maxOutputTokens ?? defaults.maxOutputTokens,
       thinkingConfig: {
         thinkingLevel,
@@ -155,14 +162,14 @@ export class TranslatorService implements ITranslatorService {
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
     const promptTemplate = await this.loadPrompt();
     const userText = buildTranslationPrompt(promptTemplate, params.markdownContent, params);
-    const userMessage = { role: 'user', parts: [{ text: userText }] } as ChatHistory[number];
+    const userMessage: ChatHistory = { role: 'user', parts: [{ text: userText }] };
     const resp = await this.client.generateContent({
       model,
       contents: [userMessage],
       config: mergedConfig,
     });
     if (!resp.text) throw new Error(resp.finishReason ?? 'empty_response');
-    const modelMessage = { role: 'model', parts: [{ text: resp.text }] } as ChatHistory[number];
+    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: resp.text }] };
     return { text: resp.text, conversation: [userMessage, modelMessage] };
   }
 

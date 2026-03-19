@@ -2,7 +2,6 @@ import type { IMemoryStore } from '@/background/repositories/memory_store';
 import type { ITranslatorService } from '@/background/services/translator_service';
 import type { IWeChatService } from '@/background/services/wechat_service';
 import type { IFormatterService } from '@/background/services/formatter_service';
-import type { SettingsRepository } from '@/background/repositories/settings_repository';
 import type { ImageCache } from '@/background/services/image_cache';
 
 import { MessageType } from '@/types/messages';
@@ -20,7 +19,6 @@ export type WorkflowDeps = {
   translator: ITranslatorService;
   wechat: IWeChatService;
   formatter: IFormatterService;
-  settingsRepo: SettingsRepository;
   imageCache: ImageCache;
   broadcast?: (type: MessageType, payload: unknown) => void;
 };
@@ -287,7 +285,6 @@ export class WorkflowManager {
 
     // assign strategy: first image as cover (permanent) unless already set; others buffer
     const sorted = [...images].sort((a, b) => a.sequence - b.sequence);
-    const cover = sorted[0];
     sorted.forEach((img, idx) => {
       if (!img.uploadStrategy) {
         img.uploadStrategy = idx === 0 ? 'permanent' : 'buffer';

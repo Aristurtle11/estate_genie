@@ -43,12 +43,6 @@ function setText(id: string, text: string) {
   if (el) el.textContent = text;
 }
 
-function setVisibility(id: string, visible: boolean) {
-  const el = $(id);
-  if (!el) return;
-  el.classList.toggle('hidden', !visible);
-}
-
 function renderStatusChip(status: WorkflowContext['workflow'] | undefined) {
   const chip = $('status-chip');
   if (!chip) return;
