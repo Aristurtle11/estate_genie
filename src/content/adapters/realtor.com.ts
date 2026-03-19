@@ -288,6 +288,7 @@ function toAbsoluteUrl(src: string, baseUrl: string): string {
 /**
  * 将 rdcpix.com 图片 URL 转换为高分辨率 JPG 格式
  * -w343_q80.webp → -w925_q80.jpg
+ * srd_q80.webp → srd_q80.jpg
  * srd_q80.jpg → srd-w925_q80.jpg
  */
 function toHighResJpg(src: string): string {
@@ -295,6 +296,8 @@ function toHighResJpg(src: string): string {
   let result = src;
   // Convert webp to high-res jpg: -w343_q80.webp → -w925_q80.jpg
   result = result.replace(/-w\d+_q\d+\.webp$/i, '-w925_q80.jpg');
+  // Convert srd webp variants to jpg: srd_q80.webp → srd_q80.jpg
+  result = result.replace(/srd_q80\.webp$/i, 'srd_q80.jpg');
   // If already jpg but low res, upgrade: -w343_q80.jpg → -w925_q80.jpg
   result = result.replace(/-w\d+_q80\.jpg$/i, '-w925_q80.jpg');
   // Handle URLs without width spec but with _q80: srd_q80.jpg → srd-w925_q80.jpg

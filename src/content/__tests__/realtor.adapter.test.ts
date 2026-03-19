@@ -18,7 +18,7 @@ const loadFixture = (name: string) => {
 
 describe('realtor.com adapter', () => {
   it('extracts hero image, headings, paragraphs, inline images', () => {
-    const dom = loadFixture('As Fed Weighs Rate Cut, Layoffs Mount at Amazon, UPS, Target.html');
+    const dom = loadFixture('President Trump Instructs Government To Buy $200 Billion in Mortgage Bonds.html');
     const items = extract(dom.window.document, dom.window.location.href);
 
     const imgs = items.filter((i) => i.kind === 'image');
@@ -33,16 +33,25 @@ describe('realtor.com adapter', () => {
     expect(hero.sequence).toBe(1);
     expect(hero.uploadStrategy).toBe('permanent');
     expect(hero.url).toContain('rdcpix.com');
+    expect(hero.url).toMatch(/\.jpg$/);
     expect(imgs.some((i) => (i as any).isSponsor)).toBe(false);
     expect(imgs.some((i) => (i as any).isBusinessCard)).toBe(true);
   });
 
-  it('handles another article sample', () => {
-    const dom = loadFixture('New-Construction Homes Make a Comeback—and Prices Drop in 2 Hot Regions.html');
+  it('converts fed article cover image from webp source to jpg cover', () => {
+    const dom = loadFixture('Fed Interest Rate Decision_ No Change as Oil Shock Raises Inflation Risk.html');
     const items = extract(dom.window.document, dom.window.location.href);
     const imgs = items.filter((i) => i.kind === 'image');
     const paras = items.filter((i) => i.kind === 'paragraph');
+
     expect(imgs.length).toBeGreaterThan(0);
     expect(paras.length).toBeGreaterThan(2);
+
+    const hero = imgs[0];
+    expect(hero.sequence).toBe(1);
+    expect(hero.uploadStrategy).toBe('permanent');
+    expect(hero.url).toContain('cf09192c71f1b79ae238f12efba6bce6');
+    expect(hero.url).toBe('https://na.rdcpix.com/cf09192c71f1b79ae238f12efba6bce6w-c2609158470srd-w925_q80.jpg');
+    expect(hero.url).not.toMatch(/\.webp(\?|#|$)/);
   });
 });
