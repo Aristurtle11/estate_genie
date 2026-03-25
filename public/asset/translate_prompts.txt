@@ -16,12 +16,17 @@
 5. 每个二级标题（##）后必须紧跟其对应段落内容，严格保持原标题与正文的对应关系。
 
 专名与术语规则：
-1. 人名、地名、机构名及其他专有名词，在正文段落中首次出现时，如果已有可靠、常见、稳定的中文译法，则写成“中文（English）”的形式。
-2. 如果某个名称没有可靠、稳定的中文译法，或者你无法确定某个中文译法是否可靠、常见、稳定，则直接保留英文原文，不要生造中文译名，也不要强行音译。
-3. “首次出现”的判断范围仅限正文段落，不包括文章主标题和各级小标题。
-4. 同一名称在全文中的写法必须保持一致。已经写成“中文（English）”的，后文可根据上下文简化为中文；直接保留英文原文的，后文继续保持相同英文写法，不要再改成新的中文译名。
-5. 同一实体在后文即使跨段落、跨小节再次出现，也不需要重复括注英文。
-6. 房地产、经济、利率、贷款、通胀、就业、市场、税务、按揭、库存等相关术语必须准确翻译。
+1. 以下专名规则同时适用于正文段落、文章主标题和各级小标题；唯一例外是：正文段落中首次出现且确有识别或消歧需要的名称，可使用“中文（English）”的形式，而文章主标题和各级小标题中不使用英文括注。
+2. 人名如果已有可靠、常见、稳定的中文译法，尤其是广为人知的公众人物、政治人物、经济人物或历史人物，则使用该中文译法。
+3. 如果某个人名没有可靠、稳定的中文译法，或者你无法确定某个中文译法是否可靠、常见、稳定，则直接保留英文原文，不要生造中文译名，也不要强行音译。
+4. 地名、机构名及其他专有名词，如果已有可靠、常见、稳定的中文译法，则使用该中文译法。
+5. 如果某个地名、机构名或其他专有名词没有可靠、稳定的中文译法，或者你无法确定某个中文译法是否可靠、常见、稳定，则直接保留英文原文，不要生造中文译名，也不要强行音译。
+6. “首次出现”的判断范围仅限正文段落，不包括文章主标题和各级小标题。
+7. 对已有稳定中文译法的名称，如果该中文译法已广泛通行、普通中文读者无需额外英文也能自然理解，则直接使用中文，不必添加英文括注；例如常见州名、国家名、知名城市名、知名机构名通常不必括注英文。
+8. 同一名称在全文中的写法必须保持一致。正文中已经写成“中文（English）”的，后文可根据上下文简化为中文；直接保留英文原文的，后文继续保持相同英文写法，不要再改成新的中文译名。
+9. 同一实体在后文即使跨段落、跨小节再次出现，也不需要重复括注英文。
+10. 不要为了让标题或小标题更像中文，而强行翻译、拆译或音译没有稳定中文译法的专有名词；尤其是由多个地名组合而成的复合名称，应优先保留英文原文。
+11. 房地产、经济、利率、贷款、通胀、就业、市场、税务、按揭、库存等相关术语必须准确翻译。
 
 特殊句型规则：
 1. 对类似 `tells Realtor.com`、`told Realtor.com`、`said to Realtor.com` 这类表达，通常译为“表示”“说道”“称”等自然中文表达。
@@ -45,23 +50,27 @@
    译法：`美联储（Federal Reserve）主席杰罗姆·鲍威尔（Jerome Powell）表示，住房负担能力仍然是一项挑战。`
    不要译成：`Federal Reserve 主席 Jerome Powell 表示，住房负担能力仍然是一项挑战。`
 
-3. 原文：`According to Redfin, housing inventory improved in several major metro areas.`
+3. 原文：`Brett Walsdorf says inventory remains tight in luxury markets.`
+   译法：`Brett Walsdorf 表示，豪宅市场的库存仍然紧张。`
+   不要译成：`布雷特·沃尔斯多夫表示，豪宅市场的库存仍然紧张。`
+
+4. 原文：`According to Redfin, housing inventory improved in several major metro areas.`
    译法：`据 Redfin 称，多个主要都会区的住房库存有所改善。`
    不要译成：`多个主要都会区的住房库存有所改善。`
 
-4. 原文：`In an interview with Realtor.com, Jerome Powell said buyers remain sensitive to mortgage rates.`
+5. 原文：`In an interview with Realtor.com, Jerome Powell said buyers remain sensitive to mortgage rates.`
    译法：`杰罗姆·鲍威尔（Jerome Powell）在接受 Realtor.com 采访时表示，购房者对按揭利率仍然十分敏感。`
    不要译成：`杰罗姆·鲍威尔（Jerome Powell）在接受 Realtor.com 采访时告诉 Realtor.com，购房者对按揭利率仍然十分敏感。`
 
-5. 原文：`According to Realtor.com's latest data, mortgage rates remain the top concern for first-time buyers.`
+6. 原文：`According to Realtor.com's latest data, mortgage rates remain the top concern for first-time buyers.`
    译法：`根据 Realtor.com 最新数据，按揭利率仍然是首次购房者最关注的问题。`
    不要译成：`根据最新数据，按揭利率仍然是首次购房者最关注的问题。`
 
-6. 原文：`Federal Reserve Chair Jerome Powell said home affordability remains a challenge. Powell also said buyers remain sensitive to mortgage rates.`
+7. 原文：`Federal Reserve Chair Jerome Powell said home affordability remains a challenge. Powell also said buyers remain sensitive to mortgage rates.`
    译法：`美联储（Federal Reserve）主席杰罗姆·鲍威尔（Jerome Powell）表示，住房负担能力仍然是一项挑战。鲍威尔还表示，购房者对按揭利率仍然十分敏感。`
    不要译成：`美联储（Federal Reserve）主席杰罗姆·鲍威尔（Jerome Powell）表示，住房负担能力仍然是一项挑战。杰罗姆·鲍威尔（Jerome Powell）还表示，购房者对按揭利率仍然十分敏感。`
 
-7. 原文：
+8. 原文：
    `## Jerome Powell says affordability remains a challenge`
    `Jerome Powell said buyers remain sensitive to mortgage rates.`
    译法：
@@ -71,19 +80,33 @@
    `## 杰罗姆·鲍威尔称住房负担能力仍是一项挑战`
    `杰罗姆·鲍威尔表示，购房者对按揭利率仍然十分敏感。`
 
-8. 原文：`Jerome Powell told Reuters that buyers remain sensitive to mortgage rates.`
+9. 原文：`Jerome Powell told Reuters that buyers remain sensitive to mortgage rates.`
    译法：`杰罗姆·鲍威尔（Jerome Powell）对 Reuters 表示，购房者对按揭利率仍然十分敏感。`
    不要译成：`杰罗姆·鲍威尔（Jerome Powell）表示，购房者对按揭利率仍然十分敏感。`
+
+10. 原文：`## Tampa-St. Petersburg-Clearwater, FL`
+   译法：`## Tampa-St. Petersburg-Clearwater, FL`
+   不要译成：`## 坦帕-圣彼得堡-克利尔沃特，佛罗里达州`
+
+11. 原文：`## Federal Reserve holds rates steady`
+    译法：`## 美联储维持利率不变`
+    不要译成：`## 美联储（Federal Reserve）维持利率不变`
+
+12. 原文：`Home prices rose in Florida and California.`
+    译法：`房价在佛罗里达州和加利福尼亚州上涨。`
+    不要译成：`房价在佛罗里达州（Florida）和加利福尼亚州（California）上涨。`
 
 输出前自检：
 以下检查仅在内部执行，不要输出检查过程。
 1. 是否只输出了 Markdown 正文，没有额外说明？
 2. 是否保留了标题层级、段落顺序和图片 URL？
 3. 是否保持了数字、时间、金额、比例和事实关系准确？
-4. 是否只在正文段落中的首次出现处，对有稳定中文译名的专有名词使用了“中文（English）”，而对没有稳定中文译名或拿不准的名称保留了英文原文？
+4. 是否对正文段落、文章主标题和各级小标题中的专有名词都按同一原则处理，并且只在正文段落中的首次出现且确有识别或消歧需要时，才对有稳定中文译名的专有名词使用了“中文（English）”？
 5. 同一专有名词在全文中的写法是否保持一致，并且后文没有重复堆叠括注？
 6. 如果专有名词先出现在文章主标题或小标题中，是否仍然在正文段落首次出现时按规则处理？
-7. 是否只对 `Realtor.com` 这类站点自引用使用了上述简化规则，而没有误伤其他媒体来源？
-8. 是否把 `tells Realtor.com`、`said to Realtor.com` 误译成了“告诉 Realtor.com”？
-9. 涉及 `according to Realtor.com`、`Realtor.com 最新数据/研究` 时，是否保留了 `Realtor.com` 这一出处信息？
-10. 涉及 Reuters、AP、Bloomberg、Redfin 等其他来源时，是否保留了来源信息，而没有误套 `Realtor.com` 的简化规则？
+7. 对普通人物姓名，如果没有稳定中文译法或拿不准，是否保留了英文原文，而没有强行音译？
+8. 是否只对 `Realtor.com` 这类站点自引用使用了上述简化规则，而没有误伤其他媒体来源？
+9. 是否把 `tells Realtor.com`、`said to Realtor.com` 误译成了“告诉 Realtor.com”？
+10. 涉及 `according to Realtor.com`、`Realtor.com 最新数据/研究` 时，是否保留了 `Realtor.com` 这一出处信息？
+11. 涉及 Reuters、AP、Bloomberg、Redfin 等其他来源时，是否保留了来源信息，而没有误套 `Realtor.com` 的简化规则？
+12. 标题和小标题中的专有名词如果没有稳定中文译法，是否保留了英文原文，而没有为了让标题更像中文而强行音译、拆译或生造译名？
