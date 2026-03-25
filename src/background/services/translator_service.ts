@@ -7,6 +7,12 @@ import {
   rebuildMarkdownFromTranslatedBlocks,
   serializeTranslationBlocks,
 } from './translation_blocks';
+import {
+  PreparedTranslationTerms,
+  TranslationTermsConfig,
+  prepareTranslationTerms,
+  restoreTranslationTerms,
+} from './translation_terms';
 
 export interface ITranslatorService {
   translateArticle(params: {
@@ -60,6 +66,7 @@ const DEFAULT_TITLE_CONFIG: GenerationConfig = {
 };
 
 const TRANSLATE_PROMPT_PATH = 'asset/translate_prompts.txt';
+const TRANSLATION_TERMS_PATH = 'asset/translation_terms.json';
 const TITLE_PROMPT_PATH = 'asset/title_prompts.txt';
 const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
 const cachedPrompts = new Map<string, string>();
@@ -69,6 +76,11 @@ const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
   'gemini-3-pro-preview': DEFAULT_GEMINI_MODEL,
 };
+
+export function __resetTranslatorAssetCacheForTests() {
+  cachedPrompts.clear();
+  loadingPrompts.clear();
+}
 
 function buildTranslationPrompt(
   template: string,
@@ -163,11 +175,22 @@ export class TranslatorService implements ITranslatorService {
     if (!s.geminiApiKey) throw new Error('gemini_api_key_missing');
   }
 
+  private async loadTranslationTerms(): Promise<TranslationTermsConfig> {
+    const text = await this.loadPrompt(TRANSLATION_TERMS_PATH);
+    if (!text.trim()) return {};
+    const parsed = JSON.parse(text) as TranslationTermsConfig;
+    return {
+      glossary: parsed.glossary ?? [],
+      doNotTranslate: parsed.doNotTranslate ?? [],
+    };
+  }
+
   private async translateWithBlockProtocol(args: {
     model: string;
     mergedConfig: Record<string, unknown>;
     promptTemplate: string;
     sourceBlocks: TranslationBlock[];
+    termProtection: PreparedTranslationTerms;
     meta: { sourceUrl?: string; fallbackTitle?: string };
   }): Promise<string> {
     const serializedBlocks = serializeTranslationBlocks(args.sourceBlocks);
@@ -180,7 +203,12 @@ export class TranslatorService implements ITranslatorService {
     if (!initial.text) throw new Error(initial.finishReason ?? 'empty_response');
 
     const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, initial.text);
-    if (rebuilt.ok) return rebuilt.markdown ?? '';
+    let restoreError: string | undefined;
+    if (rebuilt.ok) {
+      const restored = restoreTranslationTerms(rebuilt.markdown ?? '', args.termProtection.replacements);
+      if (restored.ok) return restored.text ?? '';
+      restoreError = restored.errors[0];
+    }
 
     const repaired = await this.repairTranslatedBlocks({
       model: args.model,
@@ -191,9 +219,13 @@ export class TranslatorService implements ITranslatorService {
       meta: args.meta,
     });
     const repairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, repaired);
-    if (repairedRebuild.ok) return repairedRebuild.markdown ?? '';
+    if (repairedRebuild.ok) {
+      const restored = restoreTranslationTerms(repairedRebuild.markdown ?? '', args.termProtection.replacements);
+      if (restored.ok) return restored.text ?? '';
+      throw new Error(restored.errors[0] ?? 'translation_term_restore_invalid');
+    }
 
-    throw new Error(repairedRebuild.errors[0] ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
+    throw new Error(repairedRebuild.errors[0] ?? restoreError ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
   }
 
   private async repairTranslatedBlocks(args: {
@@ -233,14 +265,16 @@ export class TranslatorService implements ITranslatorService {
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
     const promptTemplate = await this.loadPrompt(TRANSLATE_PROMPT_PATH);
     const sourceBlocks = markdownToTranslationBlocks(params.markdownContent);
-    const serializedBlocks = serializeTranslationBlocks(sourceBlocks);
+    const termProtection = prepareTranslationTerms(sourceBlocks, await this.loadTranslationTerms());
+    const serializedBlocks = serializeTranslationBlocks(termProtection.blocks);
     const userText = buildTranslationPrompt(promptTemplate, serializedBlocks, params);
     const userMessage: ChatHistory = { role: 'user', parts: [{ text: userText }] };
     const translatedMarkdown = await this.translateWithBlockProtocol({
       model,
       mergedConfig,
       promptTemplate,
-      sourceBlocks,
+      sourceBlocks: termProtection.blocks,
+      termProtection,
       meta: params,
     });
     const modelMessage: ChatHistory = { role: 'model', parts: [{ text: translatedMarkdown }] };

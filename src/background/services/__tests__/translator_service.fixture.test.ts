@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 
-import { TranslatorService } from '../translator_service';
+import { __resetTranslatorAssetCacheForTests, TranslatorService } from '../translator_service';
 import { markdownToTranslationBlocks } from '../translation_blocks';
 import { extract } from '../../../content/adapters/realtor.com';
 
@@ -25,9 +25,14 @@ const mockSettings = (overrides?: Partial<AppSettings>): (() => Promise<AppSetti
 };
 
 const mockPromptFiles = (files: Record<string, string>) => {
+  __resetTranslatorAssetCacheForTests();
+  const allFiles: Record<string, string> = {
+    'asset/translation_terms.json': JSON.stringify({ glossary: [], doNotTranslate: [] }),
+    ...files,
+  };
   (globalThis as any).fetch = vi.fn().mockImplementation(async (input: string) => ({
     ok: true,
-    text: () => Promise.resolve(files[input] ?? ''),
+    text: () => Promise.resolve(allFiles[input] ?? ''),
   }));
   (globalThis as any).chrome = { runtime: { getURL: (p: string) => p } } as any;
 };

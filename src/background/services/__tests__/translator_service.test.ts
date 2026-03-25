@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TranslatorService } from '../translator_service';
+import { __resetTranslatorAssetCacheForTests, TranslatorService } from '../translator_service';
 
 import type { AppSettings, ChatHistory } from '@/types/models';
 
@@ -14,9 +14,14 @@ const mockSettings = (overrides?: Partial<AppSettings>): (() => Promise<AppSetti
 };
 
 const mockPromptFiles = (files: Record<string, string>) => {
+  __resetTranslatorAssetCacheForTests();
+  const allFiles: Record<string, string> = {
+    'asset/translation_terms.json': JSON.stringify({ glossary: [], doNotTranslate: [] }),
+    ...files,
+  };
   (globalThis as any).fetch = vi.fn().mockImplementation(async (input: string) => ({
     ok: true,
-    text: () => Promise.resolve(files[input] ?? ''),
+    text: () => Promise.resolve(allFiles[input] ?? ''),
   }));
   (globalThis as any).chrome = { runtime: { getURL: (p: string) => p } } as any;
 };
@@ -113,6 +118,117 @@ describe('TranslatorService', () => {
     const svc = new TranslatorService(client, mockSettings());
     mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
     await expect(svc.translateArticle({ markdownContent: 'hello' })).rejects.toThrow('blocked');
+  });
+
+  it('restores glossary and do-not-translate placeholders after translation', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '[[[EG_TERM_0001]]] 表示，[[[EG_TERM_0002]]] 仍然看好市场。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Jerome Powell',
+            target: '杰罗姆·鲍威尔',
+            annotatedTarget: '杰罗姆·鲍威尔（Jerome Powell）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+        doNotTranslate: ['Brett Walsdorf'],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Jerome Powell said Brett Walsdorf remains optimistic.',
+    });
+
+    expect(res.text).toBe('杰罗姆·鲍威尔（Jerome Powell） 表示，Brett Walsdorf 仍然看好市场。');
+    expect(res.conversation[0]?.parts[0]?.text).toContain('[[[EG_TERM_0001]]]');
+    expect(res.conversation[0]?.parts[0]?.text).toContain('[[[EG_TERM_0002]]]');
+  });
+
+  it('uses plain glossary form in heading and annotated form on first body occurrence', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:HEADING:2>>>',
+          '[[[EG_TERM_0001]]] 称住房负担能力仍是一项挑战',
+          '<<<END_EG_BLOCK:0001>>>',
+          '',
+          '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+          '[[[EG_TERM_0002]]] 表示，购房者对按揭利率仍然十分敏感。',
+          '<<<END_EG_BLOCK:0002>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Jerome Powell',
+            target: '杰罗姆·鲍威尔',
+            annotatedTarget: '杰罗姆·鲍威尔（Jerome Powell）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: '## Jerome Powell says affordability remains a challenge\n\nJerome Powell said buyers remain sensitive to mortgage rates.',
+    });
+
+    expect(res.text).toBe(
+      '## 杰罗姆·鲍威尔 称住房负担能力仍是一项挑战\n\n杰罗姆·鲍威尔（Jerome Powell） 表示，购房者对按揭利率仍然十分敏感。'
+    );
+  });
+
+  it('repairs output when a protected placeholder is dropped', async () => {
+    const client = {
+      generateContent: vi
+        .fn()
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+            '译文里把名字丢了。',
+            '<<<END_EG_BLOCK:0001>>>',
+          ].join('\n'),
+        })
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+            '[[[EG_TERM_0001]]] 表示市场仍然紧张。',
+            '<<<END_EG_BLOCK:0001>>>',
+          ].join('\n'),
+        }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        doNotTranslate: ['Brett Walsdorf'],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Brett Walsdorf said inventory remains tight.',
+    });
+
+    expect(res.text).toBe('Brett Walsdorf 表示市场仍然紧张。');
+    expect(client.generateContent).toHaveBeenCalledTimes(2);
   });
 
   it('startTitleGeneration returns title and history', async () => {
