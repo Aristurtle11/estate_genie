@@ -1,4 +1,12 @@
 import { AppSettings, ChatHistory, GenerationConfig } from '@/types/models';
+import {
+  BLOCK_PROTOCOL_INSTRUCTIONS,
+  BLOCK_PROTOCOL_REPAIR_INSTRUCTIONS,
+  TranslationBlock,
+  markdownToTranslationBlocks,
+  rebuildMarkdownFromTranslatedBlocks,
+  serializeTranslationBlocks,
+} from './translation_blocks';
 
 export interface ITranslatorService {
   translateArticle(params: {
@@ -64,15 +72,16 @@ const LEGACY_MODEL_MAP: Record<string, string> = {
 
 function buildTranslationPrompt(
   template: string,
-  markdown: string,
+  blockPayload: string,
   meta: { sourceUrl?: string; fallbackTitle?: string }
 ) {
   const parts = [template.trim()];
+  parts.push(BLOCK_PROTOCOL_INSTRUCTIONS);
   if (meta.fallbackTitle) parts.push(`原文标题：${meta.fallbackTitle}`);
   if (meta.sourceUrl) parts.push(`原文链接：${meta.sourceUrl}`);
   parts.push('');
-  parts.push('正文（请保留其中的图片链接 URL 原样）：');
-  parts.push(markdown);
+  parts.push('待翻译正文（请严格按 BLOCK 协议返回）：');
+  parts.push(blockPayload);
   return parts.join('\n');
 }
 
@@ -154,6 +163,65 @@ export class TranslatorService implements ITranslatorService {
     if (!s.geminiApiKey) throw new Error('gemini_api_key_missing');
   }
 
+  private async translateWithBlockProtocol(args: {
+    model: string;
+    mergedConfig: Record<string, unknown>;
+    promptTemplate: string;
+    sourceBlocks: TranslationBlock[];
+    meta: { sourceUrl?: string; fallbackTitle?: string };
+  }): Promise<string> {
+    const serializedBlocks = serializeTranslationBlocks(args.sourceBlocks);
+    const prompt = buildTranslationPrompt(args.promptTemplate, serializedBlocks, args.meta);
+    const initial = await this.client.generateContent({
+      model: args.model,
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      config: args.mergedConfig,
+    });
+    if (!initial.text) throw new Error(initial.finishReason ?? 'empty_response');
+
+    const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, initial.text);
+    if (rebuilt.ok) return rebuilt.markdown ?? '';
+
+    const repaired = await this.repairTranslatedBlocks({
+      model: args.model,
+      mergedConfig: args.mergedConfig,
+      promptTemplate: args.promptTemplate,
+      serializedBlocks,
+      brokenOutput: initial.text,
+      meta: args.meta,
+    });
+    const repairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, repaired);
+    if (repairedRebuild.ok) return repairedRebuild.markdown ?? '';
+
+    throw new Error(repairedRebuild.errors[0] ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
+  }
+
+  private async repairTranslatedBlocks(args: {
+    model: string;
+    mergedConfig: Record<string, unknown>;
+    promptTemplate: string;
+    serializedBlocks: string;
+    brokenOutput: string;
+    meta: { sourceUrl?: string; fallbackTitle?: string };
+  }): Promise<string> {
+    const parts = [args.promptTemplate.trim(), BLOCK_PROTOCOL_REPAIR_INSTRUCTIONS];
+    if (args.meta.fallbackTitle) parts.push(`原文标题：${args.meta.fallbackTitle}`);
+    if (args.meta.sourceUrl) parts.push(`原文链接：${args.meta.sourceUrl}`);
+    parts.push('');
+    parts.push('原始待翻译正文（BLOCK 协议）：');
+    parts.push(args.serializedBlocks);
+    parts.push('');
+    parts.push('你上一次错误的输出（仅供参考，不要沿用其错误格式）：');
+    parts.push(args.brokenOutput);
+    const repaired = await this.client.generateContent({
+      model: args.model,
+      contents: [{ role: 'user', parts: [{ text: parts.join('\n') }] }],
+      config: args.mergedConfig,
+    });
+    if (!repaired.text) throw new Error(repaired.finishReason ?? 'empty_response');
+    return repaired.text;
+  }
+
   async translateArticle(params: {
     markdownContent: string;
     sourceUrl?: string;
@@ -164,16 +232,19 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
     const promptTemplate = await this.loadPrompt(TRANSLATE_PROMPT_PATH);
-    const userText = buildTranslationPrompt(promptTemplate, params.markdownContent, params);
+    const sourceBlocks = markdownToTranslationBlocks(params.markdownContent);
+    const serializedBlocks = serializeTranslationBlocks(sourceBlocks);
+    const userText = buildTranslationPrompt(promptTemplate, serializedBlocks, params);
     const userMessage: ChatHistory = { role: 'user', parts: [{ text: userText }] };
-    const resp = await this.client.generateContent({
+    const translatedMarkdown = await this.translateWithBlockProtocol({
       model,
-      contents: [userMessage],
-      config: mergedConfig,
+      mergedConfig,
+      promptTemplate,
+      sourceBlocks,
+      meta: params,
     });
-    if (!resp.text) throw new Error(resp.finishReason ?? 'empty_response');
-    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: resp.text }] };
-    return { text: resp.text, conversation: [userMessage, modelMessage] };
+    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: translatedMarkdown }] };
+    return { text: translatedMarkdown, conversation: [userMessage, modelMessage] };
   }
 
   async startTitleGeneration(params: {

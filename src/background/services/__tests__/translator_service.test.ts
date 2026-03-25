@@ -33,13 +33,17 @@ describe('TranslatorService', () => {
 
   it('translates article successfully', async () => {
     const client = {
-      generateContent: vi.fn().mockResolvedValue({ text: '翻译结果' }),
+      generateContent: vi.fn().mockResolvedValue({
+        text: '<<<EG_BLOCK:0001:PARAGRAPH>>>\n翻译结果\n<<<END_EG_BLOCK:0001>>>',
+      }),
       createChat: vi.fn(),
     };
     const svc = new TranslatorService(client, mockSettings());
     mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
     const res = await svc.translateArticle({ markdownContent: 'hello', config: { temperature: 0.5 } });
     expect(res.text).toBe('翻译结果');
+    expect(res.conversation[0]?.parts[0]?.text).toContain('<<<EG_BLOCK:0001:PARAGRAPH>>>');
+    expect(res.conversation[1]?.parts[0]?.text).toBe('翻译结果');
     expect(client.generateContent).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'gemini-2.5-pro',
@@ -47,6 +51,58 @@ describe('TranslatorService', () => {
         config: expect.objectContaining({ temperature: 0.5 }),
       })
     );
+  });
+
+  it('rebuilds translated markdown using source block order', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0003:HEADING:2>>>',
+          '第二节',
+          '<<<END_EG_BLOCK:0003>>>',
+          '',
+          '<<<EG_BLOCK:0004:PARAGRAPH>>>',
+          '正文二',
+          '<<<END_EG_BLOCK:0004>>>',
+          '',
+          '<<<EG_BLOCK:0001:HEADING:2>>>',
+          '第一节',
+          '<<<END_EG_BLOCK:0001>>>',
+          '',
+          '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+          '正文一',
+          '<<<END_EG_BLOCK:0002>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
+
+    const res = await svc.translateArticle({
+      markdownContent: '## First\n\nBody 1\n\n## Second\n\nBody 2',
+    });
+
+    expect(res.text).toBe('## 第一节\n\n正文一\n\n## 第二节\n\n正文二');
+  });
+
+  it('repairs invalid block output once before failing', async () => {
+    const client = {
+      generateContent: vi
+        .fn()
+        .mockResolvedValueOnce({ text: '坏掉的输出' })
+        .mockResolvedValueOnce({
+          text: '<<<EG_BLOCK:0001:PARAGRAPH>>>\n修复后的译文\n<<<END_EG_BLOCK:0001>>>',
+        }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
+
+    const res = await svc.translateArticle({ markdownContent: 'hello' });
+
+    expect(res.text).toBe('修复后的译文');
+    expect(client.generateContent).toHaveBeenCalledTimes(2);
   });
 
   it('raises error on empty text with finishReason', async () => {
