@@ -71,10 +71,12 @@ const TITLE_PROMPT_PATH = 'asset/title_prompts.txt';
 const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
 const cachedPrompts = new Map<string, string>();
 const loadingPrompts = new Map<string, Promise<string>>();
-const DEFAULT_GEMINI_MODEL = 'gemini-3.1-pro-preview';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
-  'gemini-3-pro-preview': DEFAULT_GEMINI_MODEL,
+  'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
+  // Migrate removed preview option to the current low-cost translation default.
+  'gemini-3-flash-preview': DEFAULT_GEMINI_MODEL,
 };
 
 export function __resetTranslatorAssetCacheForTests() {
@@ -123,10 +125,14 @@ export class TranslatorService implements ITranslatorService {
 
   /**
    * 根据模型类型获取合适的 thinkingLevel
-   * - gemini-3.1-pro: 'high' (深度推理)
-   * - gemini-3-flash: 'low' (快速响应)
+   * - gemini-3.1-flash-lite-preview: 'minimal' (最低推理成本)
+   * - gemini-3.1-pro-preview: 'high' (深度推理)
+   * - other flash models: 'low' (快速响应)
    */
-  private getThinkingLevelForModel(model: string): 'high' | 'low' {
+  private getThinkingLevelForModel(model: string): 'high' | 'low' | 'minimal' {
+    if (model.includes('flash-lite')) {
+      return 'minimal';
+    }
     if (model.includes('flash')) {
       return 'low'; // flash 模型使用低思考
     }

@@ -8,6 +8,11 @@ const MessageType = {
     SaveSettings: 'wash-articles/save-settings',
 };
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
+const LEGACY_MODEL_MAP = {
+    'gemini-3-flash-preview': DEFAULT_GEMINI_MODEL,
+};
+
 const $input = (id) => document.getElementById(id);
 const $txt = (id) => document.getElementById(id);
 const statusEl = document.getElementById('status');
@@ -32,7 +37,8 @@ async function loadSettings() {
             const s = resp.settings;
             // Don't fill in masked API key
             $input('gemini-key').value = '';
-            if (s.geminiModel) $input('gemini-model').value = s.geminiModel;
+            const normalizedModel = LEGACY_MODEL_MAP[s.geminiModel] || s.geminiModel || DEFAULT_GEMINI_MODEL;
+            $input('gemini-model').value = normalizedModel;
             const g = $txt('gemini-updated');
             if (g) g.textContent = formatLocal(s.geminiUpdatedAt);
         }
