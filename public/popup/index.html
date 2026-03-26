@@ -78,6 +78,14 @@
         font-weight: 600;
       }
 
+      .section-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
       .steps {
         display: flex;
         flex-wrap: wrap;
@@ -279,7 +287,10 @@
       <div class="section">
         <div class="section-head">
           <span>流程步骤</span>
-          <span id="step-label" class="muted">等待开始</span>
+          <div class="section-meta">
+            <span id="step-label" class="muted">等待开始</span>
+            <span id="step-elapsed" class="muted"></span>
+          </div>
         </div>
         <div id="steps" class="steps"></div>
       </div>

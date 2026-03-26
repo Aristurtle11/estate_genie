@@ -7,6 +7,12 @@ import {
   rebuildMarkdownFromTranslatedBlocks,
   serializeTranslationBlocks,
 } from './translation_blocks';
+import {
+  PreparedTranslationTerms,
+  TranslationTermsConfig,
+  prepareTranslationTerms,
+  restoreTranslationTerms,
+} from './translation_terms';
 
 export interface ITranslatorService {
   translateArticle(params: {
@@ -60,15 +66,23 @@ const DEFAULT_TITLE_CONFIG: GenerationConfig = {
 };
 
 const TRANSLATE_PROMPT_PATH = 'asset/translate_prompts.txt';
+const TRANSLATION_TERMS_PATH = 'asset/translation_terms.json';
 const TITLE_PROMPT_PATH = 'asset/title_prompts.txt';
 const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
 const cachedPrompts = new Map<string, string>();
 const loadingPrompts = new Map<string, Promise<string>>();
-const DEFAULT_GEMINI_MODEL = 'gemini-3.1-pro-preview';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
-  'gemini-3-pro-preview': DEFAULT_GEMINI_MODEL,
+  'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
+  // Migrate removed preview option to the current low-cost translation default.
+  'gemini-3-flash-preview': DEFAULT_GEMINI_MODEL,
 };
+
+export function __resetTranslatorAssetCacheForTests() {
+  cachedPrompts.clear();
+  loadingPrompts.clear();
+}
 
 function buildTranslationPrompt(
   template: string,
@@ -102,6 +116,79 @@ export class TranslatorService implements ITranslatorService {
     private readonly settings: () => Promise<AppSettings>
   ) { }
 
+  private logModelUsage(stage: string, model: string, config: Record<string, unknown>) {
+    if (typeof console === 'undefined') return;
+    const thinkingLevel =
+      (config.thinkingConfig as { thinkingLevel?: string } | undefined)?.thinkingLevel ?? 'unknown';
+    console.log(`[translator] ${stage} model=${model} thinkingLevel=${thinkingLevel}`);
+  }
+
+  private normalizeRealtorAttributions(sourceBlocks: TranslationBlock[], translatedMarkdown: string): string {
+    const translatedBlocks = markdownToTranslationBlocks(translatedMarkdown);
+    if (translatedBlocks.length !== sourceBlocks.length) {
+      return translatedMarkdown;
+    }
+
+    const normalizedBlocks = translatedBlocks.map((block, index) => {
+      const source = sourceBlocks[index];
+      if (!source || source.kind !== block.kind) return block;
+      if (block.kind !== 'paragraph') return block;
+
+      const text = this.normalizeRealtorAttributionText(source.text, block.text);
+      if (text === block.text) return block;
+      return { ...block, text };
+    });
+
+    return normalizedBlocks
+      .map((block) => {
+        if (block.kind === 'heading') {
+          return `${'#'.repeat(block.level ?? 2)} ${block.text}`;
+        }
+        if (block.kind === 'image') {
+          return block.sourceMarkdown;
+        }
+        return block.text;
+      })
+      .join('\n\n');
+  }
+
+  private normalizeRealtorAttributionText(sourceText: string, translatedText: string): string {
+    const normalizedSource = sourceText.replace(/®/g, '');
+    const realtorSource = 'Realtor\\.com(?:®)?';
+    const reportingVerb = '(表示|称|说道|说|讲道|指出|解释道|补充道|补充说|写道)';
+    let text = translatedText;
+
+    const hasSimpleRealtorAttribution = new RegExp(
+      `\\b(?:tells|told|said\\s+to)\\s+${realtorSource}\\b`,
+      'i'
+    ).test(normalizedSource);
+    const hasInterviewRealtorAttribution = new RegExp(
+      `\\b(?:speaking\\s+to|in\\s+an\\s+interview\\s+with)\\s+${realtorSource}\\b`,
+      'i'
+    ).test(normalizedSource);
+
+    if (hasSimpleRealtorAttribution) {
+      text = text
+        .replace(new RegExp(`(?:对|向)\\s*${realtorSource}\\s*${reportingVerb}`, 'g'), '$1')
+        .replace(new RegExp(`(?:在)?接受\\s*${realtorSource}\\s*采访时\\s*${reportingVerb}`, 'g'), '$1')
+        .replace(new RegExp(`告诉\\s*${realtorSource}`, 'g'), '表示');
+    }
+
+    if (hasInterviewRealtorAttribution) {
+      text = text
+        .replace(
+          new RegExp(`(?:对|向)\\s*${realtorSource}\\s*${reportingVerb}`, 'g'),
+          '在接受 Realtor.com 采访时$1'
+        )
+        .replace(new RegExp(`告诉\\s*${realtorSource}`, 'g'), '在接受 Realtor.com 采访时表示');
+    }
+
+    return text
+      .replace(/\s{2,}/g, ' ')
+      .replace(/，\s*(表示|称|说道|说|讲道|指出|解释道|补充道|补充说|写道)/g, '，$1')
+      .trim();
+  }
+
   private async getModel(): Promise<string> {
     const s = await this.settings();
     const configuredModel = s.geminiModel?.trim();
@@ -111,10 +198,14 @@ export class TranslatorService implements ITranslatorService {
 
   /**
    * 根据模型类型获取合适的 thinkingLevel
-   * - gemini-3.1-pro: 'high' (深度推理)
-   * - gemini-3-flash: 'low' (快速响应)
+   * - gemini-3.1-flash-lite-preview: 'minimal' (最低推理成本)
+   * - gemini-3.1-pro-preview: 'high' (深度推理)
+   * - other flash models: 'low' (快速响应)
    */
-  private getThinkingLevelForModel(model: string): 'high' | 'low' {
+  private getThinkingLevelForModel(model: string): 'high' | 'low' | 'minimal' {
+    if (model.includes('flash-lite')) {
+      return 'minimal';
+    }
     if (model.includes('flash')) {
       return 'low'; // flash 模型使用低思考
     }
@@ -163,11 +254,22 @@ export class TranslatorService implements ITranslatorService {
     if (!s.geminiApiKey) throw new Error('gemini_api_key_missing');
   }
 
+  private async loadTranslationTerms(): Promise<TranslationTermsConfig> {
+    const text = await this.loadPrompt(TRANSLATION_TERMS_PATH);
+    if (!text.trim()) return {};
+    const parsed = JSON.parse(text) as TranslationTermsConfig;
+    return {
+      glossary: parsed.glossary ?? [],
+      doNotTranslate: parsed.doNotTranslate ?? [],
+    };
+  }
+
   private async translateWithBlockProtocol(args: {
     model: string;
     mergedConfig: Record<string, unknown>;
     promptTemplate: string;
     sourceBlocks: TranslationBlock[];
+    termProtection: PreparedTranslationTerms;
     meta: { sourceUrl?: string; fallbackTitle?: string };
   }): Promise<string> {
     const serializedBlocks = serializeTranslationBlocks(args.sourceBlocks);
@@ -180,7 +282,12 @@ export class TranslatorService implements ITranslatorService {
     if (!initial.text) throw new Error(initial.finishReason ?? 'empty_response');
 
     const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, initial.text);
-    if (rebuilt.ok) return rebuilt.markdown ?? '';
+    let restoreError: string | undefined;
+    if (rebuilt.ok) {
+      const restored = restoreTranslationTerms(rebuilt.markdown ?? '', args.termProtection.replacements);
+      if (restored.ok) return restored.text ?? '';
+      restoreError = restored.errors[0];
+    }
 
     const repaired = await this.repairTranslatedBlocks({
       model: args.model,
@@ -191,9 +298,13 @@ export class TranslatorService implements ITranslatorService {
       meta: args.meta,
     });
     const repairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, repaired);
-    if (repairedRebuild.ok) return repairedRebuild.markdown ?? '';
+    if (repairedRebuild.ok) {
+      const restored = restoreTranslationTerms(repairedRebuild.markdown ?? '', args.termProtection.replacements);
+      if (restored.ok) return restored.text ?? '';
+      throw new Error(restored.errors[0] ?? 'translation_term_restore_invalid');
+    }
 
-    throw new Error(repairedRebuild.errors[0] ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
+    throw new Error(repairedRebuild.errors[0] ?? restoreError ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
   }
 
   private async repairTranslatedBlocks(args: {
@@ -231,20 +342,24 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
+    this.logModelUsage('translateArticle', model, mergedConfig);
     const promptTemplate = await this.loadPrompt(TRANSLATE_PROMPT_PATH);
     const sourceBlocks = markdownToTranslationBlocks(params.markdownContent);
-    const serializedBlocks = serializeTranslationBlocks(sourceBlocks);
+    const termProtection = prepareTranslationTerms(sourceBlocks, await this.loadTranslationTerms());
+    const serializedBlocks = serializeTranslationBlocks(termProtection.blocks);
     const userText = buildTranslationPrompt(promptTemplate, serializedBlocks, params);
     const userMessage: ChatHistory = { role: 'user', parts: [{ text: userText }] };
     const translatedMarkdown = await this.translateWithBlockProtocol({
       model,
       mergedConfig,
       promptTemplate,
-      sourceBlocks,
+      sourceBlocks: termProtection.blocks,
+      termProtection,
       meta: params,
     });
-    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: translatedMarkdown }] };
-    return { text: translatedMarkdown, conversation: [userMessage, modelMessage] };
+    const normalizedMarkdown = this.normalizeRealtorAttributions(sourceBlocks, translatedMarkdown);
+    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: normalizedMarkdown }] };
+    return { text: normalizedMarkdown, conversation: [userMessage, modelMessage] };
   }
 
   async startTitleGeneration(params: {
@@ -256,6 +371,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
+    this.logModelUsage('startTitleGeneration', model, mergedConfig);
     const chat = this.client.createChat({ model, history: params.conversation });
     const promptTemplate = await this.loadPrompt(TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, {
@@ -277,6 +393,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
+    this.logModelUsage('regenerateTitle', model, mergedConfig);
     const chat = this.client.createChat({ model, history: currentHistory });
     const promptTemplate = await this.loadPrompt(REGENERATE_TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, meta ?? {}, '原文标题（仅参考）：');

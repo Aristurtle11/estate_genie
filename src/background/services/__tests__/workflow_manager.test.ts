@@ -78,23 +78,36 @@ describe('WorkflowManager', () => {
     expect(wf.status).toBe('success');
     expect(wf.step).toBe('complete');
     expect(wf.steps?.publishing.status).toBe('done');
+    expect(ctx.workflow?.startedAt).toBeTruthy();
+    expect(ctx.workflow?.completedAt).toBeTruthy();
     expect(store.getContext(1)?.cachedImages.length).toBe(2);
     expect(broadcast).toHaveBeenCalled();
   });
 
   it('retries after preparing failure', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-26T12:00:00Z'));
     const { manager, translator } = makeManager();
     translator.translateArticle.mockRejectedValueOnce(new Error('fail once'));
     await manager.start(1, { sourceUrl: 'https://x', items });
     let ctx = manager.getContext(1);
     expect(ctx?.workflow?.status).toBe('error');
     expect(ctx?.workflow?.currentStep).toBe('preparing');
+    const failedStartedAt = ctx?.workflow?.startedAt;
+    const failedCompletedAt = ctx?.workflow?.completedAt;
+    expect(failedStartedAt).toBeTruthy();
+    expect(failedCompletedAt).toBeTruthy();
 
+    vi.setSystemTime(new Date('2026-03-26T12:00:05Z'));
     translator.translateArticle.mockResolvedValueOnce('译文');
     await manager.retry(1);
     ctx = manager.getContext(1);
     expect(ctx?.workflow?.status).toBe('success');
     expect(ctx?.workflow?.currentStep).toBe('complete');
+    expect(ctx?.workflow?.startedAt).toBeTruthy();
+    expect(ctx?.workflow?.startedAt).not.toBe(failedStartedAt);
+    expect(ctx?.workflow?.completedAt).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it('regenerateTitle keeps step and images untouched', async () => {

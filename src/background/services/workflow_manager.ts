@@ -72,6 +72,16 @@ export class WorkflowManager {
     const ctx = this.deps.store.getContext(tabId);
     if (!ctx?.workflow) return null;
     const step = ctx.workflow.currentStep;
+    this.deps.store.updateContext(tabId, {
+      workflow: {
+        ...ctx.workflow,
+        status: 'running',
+        currentStep: step,
+        startedAt: new Date().toISOString(),
+        completedAt: undefined,
+        error: undefined,
+      },
+    });
     await this.runSequenceFrom(tabId, step);
     const updated = this.deps.store.getContext(tabId) ?? null;
     this.broadcastContext(tabId);
@@ -186,7 +196,12 @@ export class WorkflowManager {
     const ctx = this.deps.store.getContext(tabId);
     if (!ctx?.workflow) return;
     this.deps.store.updateContext(tabId, {
-      workflow: { ...ctx.workflow, status, currentStep },
+      workflow: {
+        ...ctx.workflow,
+        status,
+        currentStep,
+        completedAt: status === 'running' ? undefined : new Date().toISOString(),
+      },
     });
   }
 
@@ -475,7 +490,12 @@ export class WorkflowManager {
       acc[s] = { status: s === doneStep ? status : 'pending' };
       return acc;
     }, {} as StepsState);
-    return { status: 'running' as WorkflowStatus, currentStep: doneStep, steps };
+    return {
+      status: 'running' as WorkflowStatus,
+      currentStep: doneStep,
+      steps,
+      startedAt: new Date().toISOString(),
+    };
   }
 
   private countItems(items: ArticleItem[]) {

@@ -29,6 +29,7 @@ export const BLOCK_PROTOCOL_INSTRUCTIONS = [
   '不得新增、删除、合并、拆分 block。',
   '只翻译 HEADING 与 PARAGRAPH block 内部文本。',
   'IMAGE block 内的占位内容必须原样保留。',
+  '如果 block 内出现形如 `[[[EG_TERM_0001]]]` 的术语占位符，必须原样保留。',
   'HEADING block 内只输出标题文字，不要添加 `#` 或其他 Markdown 标记。',
   '仅输出合法的 BLOCK 结果，不要输出说明。',
 ].join('\n');
@@ -39,6 +40,7 @@ export const BLOCK_PROTOCOL_REPAIR_INSTRUCTIONS = [
   '不得新增、删除、合并、拆分 block。',
   '只翻译 HEADING 与 PARAGRAPH block 内部文本。',
   'IMAGE block 内的占位内容必须原样保留。',
+  '如果 block 内出现形如 `[[[EG_TERM_0001]]]` 的术语占位符，必须原样保留。',
   'HEADING block 内只输出标题文字，不要添加 `#` 或其他 Markdown 标记。',
   '仅输出修正后的 BLOCK 结果，不要输出解释。',
 ].join('\n');

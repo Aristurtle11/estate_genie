@@ -1,0 +1,415 @@
+{
+  "glossary": [
+    {
+      "source": "Federal Reserve",
+      "target": "美联储",
+      "annotatedTarget": "美联储（Federal Reserve）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Jerome Powell",
+      "target": "杰罗姆·鲍威尔",
+      "annotatedTarget": "杰罗姆·鲍威尔（Jerome Powell）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Fannie Mae",
+      "target": "房利美",
+      "annotatedTarget": "房利美（Fannie Mae）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Freddie Mac",
+      "target": "房地美",
+      "annotatedTarget": "房地美（Freddie Mac）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Donald Trump",
+      "target": "唐纳德·特朗普",
+      "annotatedTarget": "唐纳德·特朗普（Donald Trump）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Donald J. Trump",
+      "target": "唐纳德·特朗普",
+      "annotatedTarget": "唐纳德·特朗普（Donald J. Trump）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "JD Vance",
+      "target": "J.D.万斯",
+      "annotatedTarget": "J.D.万斯（JD Vance）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "J.D. Vance",
+      "target": "J.D.万斯",
+      "annotatedTarget": "J.D.万斯（J.D. Vance）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Scott Bessent",
+      "target": "斯科特·贝森特",
+      "annotatedTarget": "斯科特·贝森特（Scott Bessent）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Howard Lutnick",
+      "target": "霍华德·卢特尼克",
+      "annotatedTarget": "霍华德·卢特尼克（Howard Lutnick）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Howard W. Lutnick",
+      "target": "霍华德·卢特尼克",
+      "annotatedTarget": "霍华德·卢特尼克（Howard W. Lutnick）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Scott Turner",
+      "target": "斯科特·特纳",
+      "annotatedTarget": "斯科特·特纳（Scott Turner）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "William J. Pulte",
+      "target": "威廉·J·普尔特",
+      "annotatedTarget": "威廉·J·普尔特（William J. Pulte）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Bill Pulte",
+      "target": "比尔·普尔特",
+      "annotatedTarget": "比尔·普尔特（Bill Pulte）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Kevin Hassett",
+      "target": "凯文·哈西特",
+      "annotatedTarget": "凯文·哈西特（Kevin Hassett）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Paul Atkins",
+      "target": "保罗·阿特金斯",
+      "annotatedTarget": "保罗·阿特金斯（Paul Atkins）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Paul S. Atkins",
+      "target": "保罗·S·阿特金斯",
+      "annotatedTarget": "保罗·S·阿特金斯（Paul S. Atkins）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Travis Hill",
+      "target": "特拉维斯·希尔",
+      "annotatedTarget": "特拉维斯·希尔（Travis Hill）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Orlando",
+      "target": "奥兰多",
+      "annotatedTarget": "奥兰多（Orlando）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Miami",
+      "target": "迈阿密",
+      "annotatedTarget": "迈阿密（Miami）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Department of Housing and Urban Development",
+      "target": "住房和城市发展部",
+      "annotatedTarget": "住房和城市发展部（HUD）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "HUD",
+      "target": "住房和城市发展部",
+      "annotatedTarget": "住房和城市发展部（HUD）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Federal Housing Finance Agency",
+      "target": "联邦住房金融局",
+      "annotatedTarget": "联邦住房金融局（FHFA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "FHFA",
+      "target": "联邦住房金融局",
+      "annotatedTarget": "联邦住房金融局（FHFA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Federal Housing Administration",
+      "target": "联邦住房管理局",
+      "annotatedTarget": "联邦住房管理局（FHA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "FHA",
+      "target": "联邦住房管理局",
+      "annotatedTarget": "联邦住房管理局（FHA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Securities and Exchange Commission",
+      "target": "美国证券交易委员会",
+      "annotatedTarget": "美国证券交易委员会（SEC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "SEC",
+      "target": "美国证券交易委员会",
+      "annotatedTarget": "美国证券交易委员会（SEC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Consumer Financial Protection Bureau",
+      "target": "消费者金融保护局",
+      "annotatedTarget": "消费者金融保护局（CFPB）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "CFPB",
+      "target": "消费者金融保护局",
+      "annotatedTarget": "消费者金融保护局（CFPB）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Federal Deposit Insurance Corporation",
+      "target": "联邦存款保险公司",
+      "annotatedTarget": "联邦存款保险公司（FDIC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "FDIC",
+      "target": "联邦存款保险公司",
+      "annotatedTarget": "联邦存款保险公司（FDIC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Department of Justice",
+      "target": "美国司法部",
+      "annotatedTarget": "美国司法部（DOJ）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "DOJ",
+      "target": "美国司法部",
+      "annotatedTarget": "美国司法部（DOJ）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "National Association of Realtors",
+      "target": "全国房地产经纪人协会",
+      "annotatedTarget": "全国房地产经纪人协会（NAR）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "NAR",
+      "target": "全国房地产经纪人协会",
+      "annotatedTarget": "全国房地产经纪人协会（NAR）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Federal Open Market Committee",
+      "target": "联邦公开市场委员会",
+      "annotatedTarget": "联邦公开市场委员会（FOMC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "FOMC",
+      "target": "联邦公开市场委员会",
+      "annotatedTarget": "联邦公开市场委员会（FOMC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Personal Consumption Expenditures price index",
+      "target": "个人消费支出价格指数",
+      "annotatedTarget": "个人消费支出价格指数（PCE）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "PCE",
+      "target": "个人消费支出价格指数",
+      "annotatedTarget": "个人消费支出价格指数（PCE）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "adjustable-rate mortgage",
+      "target": "浮动利率按揭贷款",
+      "annotatedTarget": "浮动利率按揭贷款（ARM）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "ARM",
+      "target": "浮动利率按揭贷款",
+      "annotatedTarget": "浮动利率按揭贷款（ARM）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "homeowners association",
+      "target": "业主协会",
+      "annotatedTarget": "业主协会（HOA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "HOA",
+      "target": "业主协会",
+      "annotatedTarget": "业主协会（HOA）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Fair Housing Act",
+      "target": "公平住房法",
+      "annotatedTarget": "公平住房法（Fair Housing Act）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Real Estate Settlement Procedures Act",
+      "target": "房地产结算程序法",
+      "annotatedTarget": "房地产结算程序法（Real Estate Settlement Procedures Act）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Home Mortgage Disclosure Act",
+      "target": "住房抵押贷款披露法",
+      "annotatedTarget": "住房抵押贷款披露法（Home Mortgage Disclosure Act）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Dodd-Frank Act",
+      "target": "多德-弗兰克法案",
+      "annotatedTarget": "多德-弗兰克法案（Dodd-Frank Act）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Department of the Treasury",
+      "target": "美国财政部",
+      "annotatedTarget": "美国财政部（Department of the Treasury）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "U.S. Treasury",
+      "target": "美国财政部",
+      "annotatedTarget": "美国财政部（U.S. Treasury）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Internal Revenue Service",
+      "target": "美国国税局",
+      "annotatedTarget": "美国国税局（IRS）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "IRS",
+      "target": "美国国税局",
+      "annotatedTarget": "美国国税局（IRS）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "FHA loan",
+      "target": "FHA贷款",
+      "annotatedTarget": "FHA贷款（FHA loan）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "VA loan",
+      "target": "VA贷款",
+      "annotatedTarget": "VA贷款（VA loan）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "USDA loan",
+      "target": "USDA贷款",
+      "annotatedTarget": "USDA贷款（USDA loan）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "private mortgage insurance",
+      "target": "私人按揭保险",
+      "annotatedTarget": "私人按揭保险（PMI）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "PMI",
+      "target": "私人按揭保险",
+      "annotatedTarget": "私人按揭保险（PMI）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "mortgage insurance premium",
+      "target": "按揭保险费",
+      "annotatedTarget": "按揭保险费（MIP）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "MIP",
+      "target": "按揭保险费",
+      "annotatedTarget": "按揭保险费（MIP）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "home equity line of credit",
+      "target": "房屋净值信用额度",
+      "annotatedTarget": "房屋净值信用额度（HELOC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "HELOC",
+      "target": "房屋净值信用额度",
+      "annotatedTarget": "房屋净值信用额度（HELOC）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "loan-to-value ratio",
+      "target": "贷款价值比",
+      "annotatedTarget": "贷款价值比（LTV）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "LTV",
+      "target": "贷款价值比",
+      "annotatedTarget": "贷款价值比（LTV）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "debt-to-income ratio",
+      "target": "债务收入比",
+      "annotatedTarget": "债务收入比（DTI）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "DTI",
+      "target": "债务收入比",
+      "annotatedTarget": "债务收入比（DTI）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "annual percentage rate",
+      "target": "年化百分比利率",
+      "annotatedTarget": "年化百分比利率（APR）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "APR",
+      "target": "年化百分比利率",
+      "annotatedTarget": "年化百分比利率（APR）",
+      "annotateFirstBodyOccurrence": true
+    }
+  ],
+  "doNotTranslate": [
+    "Reuters",
+    "Bloomberg",
+    "Redfin",
+    "Brett Walsdorf",
+    "CPI",
+    "PPI",
+    "GDP"
+  ]
+}
