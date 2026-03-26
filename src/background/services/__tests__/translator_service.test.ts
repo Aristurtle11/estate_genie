@@ -231,6 +231,78 @@ describe('TranslatorService', () => {
     expect(client.generateContent).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts already-restored protected terms when model outputs final text directly', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          'Brett Walsdorf 表示市场仍然紧张，Brett Walsdorf 认为库存不会很快改善。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        doNotTranslate: ['Brett Walsdorf'],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Brett Walsdorf said inventory remains tight. Brett Walsdorf expects improvement to be slow.',
+    });
+
+    expect(res.text).toBe('Brett Walsdorf 表示市场仍然紧张，Brett Walsdorf 认为库存不会很快改善。');
+    expect(client.generateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes 对 Realtor.com 表示 for simple tells/told/said to Realtor.com patterns', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '“我看到佛罗里达州的 Tampa、Jacksonville 和 Orlando 等市场出现了更多降价情况，”Ron Myers 对 Realtor.com 表示。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
+
+    const res = await svc.translateArticle({
+      markdownContent:
+        '"I am seeing more price cuts in Florida markets like Tampa, Jacksonville, and Orlando," Ron Myers tells Realtor.com.',
+    });
+
+    expect(res.text).toBe(
+      '“我看到佛罗里达州的 Tampa、Jacksonville 和 Orlando 等市场出现了更多降价情况，”Ron Myers 表示。'
+    );
+  });
+
+  it('normalizes interview-style Realtor.com attribution to 在接受 Realtor.com 采访时表示', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          'Ron Myers 对 Realtor.com 表示，市场仍然相当疲软。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Speaking to Realtor.com, Ron Myers said the market remains fairly soft.',
+    });
+
+    expect(res.text).toBe('Ron Myers 在接受 Realtor.com 采访时表示，市场仍然相当疲软。');
+  });
+
   it('startTitleGeneration returns title and history', async () => {
     const history: ChatHistory[] = [{ role: 'user', parts: [{ text: 'hi' }] }];
     const sendMessage = vi.fn().mockResolvedValue({ text: '标题', history });

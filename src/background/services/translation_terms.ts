@@ -91,15 +91,34 @@ export function restoreTranslationTerms(
 
   let restored = text;
   const errors: string[] = [];
+  const consumedReplacements: Array<{ marker: string; replacement: string }> = [];
+  let consumedIndex = 1;
 
   for (const [placeholder, replacement] of replacements.entries()) {
     const count = countOccurrences(restored, placeholder);
-    if (count !== 1) {
-      errors.push(count === 0 ? `missing_term_placeholder_${placeholder}` : `duplicate_term_placeholder_${placeholder}`);
+    if (count === 1) {
+      restored = restored.replace(placeholder, replacement);
       continue;
     }
-    restored = restored.replace(placeholder, replacement);
+
+    if (count === 0) {
+      const replacementCount = countOccurrences(restored, replacement);
+      if (replacementCount >= 1) {
+        const marker = `[[[EG_RESTORED_${String(consumedIndex++).padStart(4, '0')}]]]`;
+        restored = replaceFirst(restored, replacement, marker);
+        consumedReplacements.push({ marker, replacement });
+        continue;
+      }
+      errors.push(`missing_term_placeholder_${placeholder}`);
+      continue;
+    }
+
+    errors.push(`duplicate_term_placeholder_${placeholder}`);
   }
+
+  consumedReplacements.forEach(({ marker, replacement }) => {
+    restored = restored.replace(marker, replacement);
+  });
 
   const leftovers = restored.match(PLACEHOLDER_RE) ?? [];
   leftovers.forEach((placeholder) => {
@@ -209,4 +228,10 @@ function isAsciiWordChar(char: string): boolean {
 
 function countOccurrences(text: string, token: string): number {
   return text.split(token).length - 1;
+}
+
+function replaceFirst(text: string, token: string, replacement: string): string {
+  const index = text.indexOf(token);
+  if (index < 0) return text;
+  return `${text.slice(0, index)}${replacement}${text.slice(index + token.length)}`;
 }

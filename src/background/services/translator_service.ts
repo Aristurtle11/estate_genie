@@ -116,6 +116,79 @@ export class TranslatorService implements ITranslatorService {
     private readonly settings: () => Promise<AppSettings>
   ) { }
 
+  private logModelUsage(stage: string, model: string, config: Record<string, unknown>) {
+    if (typeof console === 'undefined') return;
+    const thinkingLevel =
+      (config.thinkingConfig as { thinkingLevel?: string } | undefined)?.thinkingLevel ?? 'unknown';
+    console.log(`[translator] ${stage} model=${model} thinkingLevel=${thinkingLevel}`);
+  }
+
+  private normalizeRealtorAttributions(sourceBlocks: TranslationBlock[], translatedMarkdown: string): string {
+    const translatedBlocks = markdownToTranslationBlocks(translatedMarkdown);
+    if (translatedBlocks.length !== sourceBlocks.length) {
+      return translatedMarkdown;
+    }
+
+    const normalizedBlocks = translatedBlocks.map((block, index) => {
+      const source = sourceBlocks[index];
+      if (!source || source.kind !== block.kind) return block;
+      if (block.kind !== 'paragraph') return block;
+
+      const text = this.normalizeRealtorAttributionText(source.text, block.text);
+      if (text === block.text) return block;
+      return { ...block, text };
+    });
+
+    return normalizedBlocks
+      .map((block) => {
+        if (block.kind === 'heading') {
+          return `${'#'.repeat(block.level ?? 2)} ${block.text}`;
+        }
+        if (block.kind === 'image') {
+          return block.sourceMarkdown;
+        }
+        return block.text;
+      })
+      .join('\n\n');
+  }
+
+  private normalizeRealtorAttributionText(sourceText: string, translatedText: string): string {
+    const normalizedSource = sourceText.replace(/®/g, '');
+    const realtorSource = 'Realtor\\.com(?:®)?';
+    const reportingVerb = '(表示|称|说道|说|讲道|指出|解释道|补充道|补充说|写道)';
+    let text = translatedText;
+
+    const hasSimpleRealtorAttribution = new RegExp(
+      `\\b(?:tells|told|said\\s+to)\\s+${realtorSource}\\b`,
+      'i'
+    ).test(normalizedSource);
+    const hasInterviewRealtorAttribution = new RegExp(
+      `\\b(?:speaking\\s+to|in\\s+an\\s+interview\\s+with)\\s+${realtorSource}\\b`,
+      'i'
+    ).test(normalizedSource);
+
+    if (hasSimpleRealtorAttribution) {
+      text = text
+        .replace(new RegExp(`(?:对|向)\\s*${realtorSource}\\s*${reportingVerb}`, 'g'), '$1')
+        .replace(new RegExp(`(?:在)?接受\\s*${realtorSource}\\s*采访时\\s*${reportingVerb}`, 'g'), '$1')
+        .replace(new RegExp(`告诉\\s*${realtorSource}`, 'g'), '表示');
+    }
+
+    if (hasInterviewRealtorAttribution) {
+      text = text
+        .replace(
+          new RegExp(`(?:对|向)\\s*${realtorSource}\\s*${reportingVerb}`, 'g'),
+          '在接受 Realtor.com 采访时$1'
+        )
+        .replace(new RegExp(`告诉\\s*${realtorSource}`, 'g'), '在接受 Realtor.com 采访时表示');
+    }
+
+    return text
+      .replace(/\s{2,}/g, ' ')
+      .replace(/，\s*(表示|称|说道|说|讲道|指出|解释道|补充道|补充说|写道)/g, '，$1')
+      .trim();
+  }
+
   private async getModel(): Promise<string> {
     const s = await this.settings();
     const configuredModel = s.geminiModel?.trim();
@@ -269,6 +342,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TRANSLATE_CONFIG, params.config, model);
+    this.logModelUsage('translateArticle', model, mergedConfig);
     const promptTemplate = await this.loadPrompt(TRANSLATE_PROMPT_PATH);
     const sourceBlocks = markdownToTranslationBlocks(params.markdownContent);
     const termProtection = prepareTranslationTerms(sourceBlocks, await this.loadTranslationTerms());
@@ -283,8 +357,9 @@ export class TranslatorService implements ITranslatorService {
       termProtection,
       meta: params,
     });
-    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: translatedMarkdown }] };
-    return { text: translatedMarkdown, conversation: [userMessage, modelMessage] };
+    const normalizedMarkdown = this.normalizeRealtorAttributions(sourceBlocks, translatedMarkdown);
+    const modelMessage: ChatHistory = { role: 'model', parts: [{ text: normalizedMarkdown }] };
+    return { text: normalizedMarkdown, conversation: [userMessage, modelMessage] };
   }
 
   async startTitleGeneration(params: {
@@ -296,6 +371,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
+    this.logModelUsage('startTitleGeneration', model, mergedConfig);
     const chat = this.client.createChat({ model, history: params.conversation });
     const promptTemplate = await this.loadPrompt(TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, {
@@ -317,6 +393,7 @@ export class TranslatorService implements ITranslatorService {
     await this.ensureApiKey();
     const model = await this.getModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
+    this.logModelUsage('regenerateTitle', model, mergedConfig);
     const chat = this.client.createChat({ model, history: currentHistory });
     const promptTemplate = await this.loadPrompt(REGENERATE_TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, meta ?? {}, '原文标题（仅参考）：');
