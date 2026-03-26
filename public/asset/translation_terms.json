@@ -109,6 +109,18 @@
       "annotateFirstBodyOccurrence": true
     },
     {
+      "source": "Orlando",
+      "target": "奥兰多",
+      "annotatedTarget": "奥兰多（Orlando）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
+      "source": "Miami",
+      "target": "迈阿密",
+      "annotatedTarget": "迈阿密（Miami）",
+      "annotateFirstBodyOccurrence": true
+    },
+    {
       "source": "Department of Housing and Urban Development",
       "target": "住房和城市发展部",
       "annotatedTarget": "住房和城市发展部（HUD）",
