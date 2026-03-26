@@ -19,6 +19,7 @@ const state: State = {
 };
 
 let port: chrome.runtime.Port | null = null;
+let elapsedTimer: number | null = null;
 
 const $ = (id: string) => document.getElementById(id);
 
@@ -31,6 +32,16 @@ const STEP_ORDER: WorkflowStep[] = [
   'complete',
 ];
 
+const STEP_TEXT: Record<WorkflowStep, string> = {
+  extracting: '提取',
+  preparing: '整理',
+  uploading: '上传',
+  formatting: '排版',
+  publishing: '发布',
+  complete: '完成',
+  unknown: '未知',
+};
+
 function formatDate(value?: string) {
   if (!value) return '';
   const d = new Date(value);
@@ -41,6 +52,42 @@ function formatDate(value?: string) {
 function setText(id: string, text: string) {
   const el = $(id);
   if (el) el.textContent = text;
+}
+
+function formatElapsedSeconds(seconds: number) {
+  return `${Math.max(0, seconds)}秒`;
+}
+
+function getWorkflowElapsedSeconds(ctx: WorkflowContext | null) {
+  const workflow = ctx?.workflow;
+  if (!workflow?.startedAt) return null;
+  const startedAt = new Date(workflow.startedAt).getTime();
+  if (Number.isNaN(startedAt)) return null;
+
+  const endAt =
+    workflow.status === 'running'
+      ? Date.now()
+      : workflow.completedAt
+        ? new Date(workflow.completedAt).getTime()
+        : Date.now();
+
+  if (Number.isNaN(endAt)) return null;
+  return Math.max(0, Math.floor((endAt - startedAt) / 1000));
+}
+
+function syncElapsedTimer() {
+  if (elapsedTimer !== null) {
+    window.clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+
+  if (state.ctx?.workflow?.status !== 'running' || !state.ctx.workflow.startedAt) {
+    return;
+  }
+
+  elapsedTimer = window.setInterval(() => {
+    renderSteps(state.ctx);
+  }, 1000);
 }
 
 function renderStatusChip(status: WorkflowContext['workflow'] | undefined) {
@@ -62,28 +109,29 @@ function renderStatusChip(status: WorkflowContext['workflow'] | undefined) {
 function renderSteps(ctx: WorkflowContext | null) {
   const container = $('steps');
   const label = $('step-label');
-  if (!container || !label) return;
+  const elapsed = $('step-elapsed');
+  if (!container || !label || !elapsed) return;
   container.innerHTML = '';
   if (!ctx?.workflow) {
     label.textContent = '等待开始';
+    elapsed.textContent = '';
     return;
   }
-  label.textContent = ctx.workflow.currentStep ? `当前：${ctx.workflow.currentStep}` : '处理中';
+  const currentStep = ctx.workflow.currentStep ? STEP_TEXT[ctx.workflow.currentStep] : '';
+  label.textContent = currentStep ? `当前：${currentStep}` : '处理中';
+  const elapsedSeconds = getWorkflowElapsedSeconds(ctx);
+  elapsed.textContent =
+    elapsedSeconds === null
+      ? ''
+      : ctx.workflow.status === 'running'
+        ? `已耗时：${formatElapsedSeconds(elapsedSeconds)}`
+        : `耗时：${formatElapsedSeconds(elapsedSeconds)}`;
   STEP_ORDER.forEach((step) => {
     const pill = document.createElement('span');
     pill.className = 'pill';
     const status = ctx.workflow?.steps?.[step]?.status ?? 'pending';
     pill.classList.add(status === 'running' ? 'running' : status === 'done' ? 'done' : status === 'error' ? 'error' : 'idle');
-    const textMap: Record<WorkflowStep, string> = {
-      extracting: '提取',
-      preparing: '整理',
-      uploading: '上传',
-      formatting: '排版',
-      publishing: '发布',
-      complete: '完成',
-      unknown: '未知',
-    };
-    pill.textContent = textMap[step];
+    pill.textContent = STEP_TEXT[step];
     container.appendChild(pill);
   });
 }
@@ -231,6 +279,7 @@ function renderAll() {
   renderTranslation(state.ctx);
   renderFormatted(state.ctx);
   renderButtons(state.ctx);
+  syncElapsedTimer();
 }
 
 function handleMessage(msg: any) {

@@ -12,14 +12,32 @@ const createDom = () => {
     <div id="title-text"></div>
     <div id="status"></div>
     <div id="counts"></div>
-    <div id="step"></div>
+    <div id="step-label"></div>
+    <div id="step-elapsed"></div>
     <div id="loading"></div>
     <div id="error"></div>
     <div id="steps"></div>
+    <div id="status-chip"></div>
+    <div id="source-url"></div>
+    <div id="capture-time"></div>
+    <div id="error-bar" class="hidden"></div>
+    <div id="title-status"></div>
+    <input id="title-input" />
+    <button id="btn-copy-title"></button>
+    <div id="translation-status"></div>
+    <textarea id="translation-text"></textarea>
+    <div id="formatted-status"></div>
+    <div id="formatted-preview"></div>
+    <div id="image-grid"></div>
+    <button id="btn-copy-html"></button>
+    <button id="btn-copy-md"></button>
+    <button id="btn-download-html"></button>
+    <button id="btn-download-md"></button>
     <button id="btn-retry"></button>
     <button id="btn-regenerate"></button>
     <button id="btn-export"></button>
     <button id="btn-options"></button>
+    <button id="btn-extract"></button>
   `;
 };
 
@@ -81,5 +99,98 @@ describe('popup data flow', () => {
       type: MessageType.GetContent,
       payload: { tabId: 1 },
     });
+  });
+
+  it('shows elapsed seconds while workflow is running and freezes on completion', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-03-26T12:00:10Z'));
+
+    const portListeners: Array<(msg: unknown) => void> = [];
+    const port = {
+      name: 'wash-articles',
+      onMessage: { addListener: (fn: (msg: unknown) => void) => portListeners.push(fn) },
+      onDisconnect: { addListener: () => undefined },
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+    } as unknown as chrome.runtime.Port;
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+    const g = globalThis as typeof globalThis & { chrome: typeof chrome };
+    g.chrome = {
+      runtime: {
+        connect: vi.fn(() => port),
+        sendMessage,
+        openOptionsPage: vi.fn(),
+      },
+      tabs: {
+        query: vi.fn().mockResolvedValue([{ id: 1 }]),
+      },
+    } as unknown as typeof chrome;
+
+    await import('../index');
+    document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const runningCtx: WorkflowContext = {
+      sourceUrl: 'https://example.com',
+      items: [],
+      counts: { paragraphs: 2, images: 1, headings: 0 },
+      cachedImages: [],
+      workflow: {
+        status: 'running',
+        currentStep: 'uploading',
+        startedAt: '2026-03-26T12:00:00Z',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'running' },
+          formatting: { status: 'pending' },
+          publishing: { status: 'pending' },
+          complete: { status: 'pending' },
+          unknown: { status: 'pending' },
+        },
+      },
+    };
+
+    portListeners.forEach((fn) =>
+      fn({ type: MessageType.ContentUpdated, payload: { payload: runningCtx } })
+    );
+
+    expect(document.getElementById('step-label')!.textContent).toBe('当前：上传');
+    expect(document.getElementById('step-elapsed')!.textContent).toBe('已耗时：10秒');
+
+    vi.setSystemTime(new Date('2026-03-26T12:00:15Z'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.getElementById('step-elapsed')!.textContent).toBe('已耗时：16秒');
+
+    const completedCtx: WorkflowContext = {
+      ...runningCtx,
+      workflow: {
+        ...runningCtx.workflow!,
+        status: 'success',
+        currentStep: 'complete',
+        completedAt: '2026-03-26T12:00:18Z',
+        steps: {
+          ...runningCtx.workflow!.steps,
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+        },
+      },
+    };
+
+    portListeners.forEach((fn) =>
+      fn({ type: MessageType.ContentUpdated, payload: { payload: completedCtx } })
+    );
+
+    expect(document.getElementById('step-label')!.textContent).toBe('当前：完成');
+    expect(document.getElementById('step-elapsed')!.textContent).toBe('耗时：18秒');
+
+    vi.setSystemTime(new Date('2026-03-26T12:00:30Z'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(document.getElementById('step-elapsed')!.textContent).toBe('耗时：18秒');
+
+    vi.useRealTimers();
   });
 });
