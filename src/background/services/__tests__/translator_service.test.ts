@@ -1,3 +1,5 @@
+/* eslint-env node */
+/* global globalThis */
 import { describe, expect, it, vi } from 'vitest';
 
 import { __resetTranslatorAssetCacheForTests, TranslatorService } from '../translator_service';
@@ -195,6 +197,256 @@ describe('TranslatorService', () => {
     );
   });
 
+  it('accepts plain glossary output and deterministically annotates only the first body occurrence', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:HEADING:2>>>',
+          '房利美 更新公寓规则',
+          '<<<END_EG_BLOCK:0001>>>',
+          '',
+          '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+          '房利美 本周更新了其公寓规则。',
+          '<<<END_EG_BLOCK:0002>>>',
+          '',
+          '<<<EG_BLOCK:0003:PARAGRAPH>>>',
+          '房利美 随后补充了更多细节。',
+          '<<<END_EG_BLOCK:0003>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Fannie Mae',
+            target: '房利美',
+            annotatedTarget: '房利美（Fannie Mae）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent:
+        '## Fannie Mae updates condo rules\n\nFannie Mae updated its condo rules this week.\n\nFannie Mae later added more details.',
+    });
+
+    expect(res.text).toBe(
+      '## 房利美 更新公寓规则\n\n房利美（Fannie Mae） 本周更新了其公寓规则。\n\n房利美 随后补充了更多细节。'
+    );
+  });
+
+  it('accepts already annotated glossary output without double-applying annotation', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '房利美（Fannie Mae） 本周更新了其公寓规则。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Fannie Mae',
+            target: '房利美',
+            annotatedTarget: '房利美（Fannie Mae）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Fannie Mae updated its condo rules this week.',
+    });
+
+    expect(res.text).toBe('房利美（Fannie Mae） 本周更新了其公寓规则。');
+  });
+
+  it('accepts annotated glossary output that uses ASCII parentheses variants', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '房利美 (Fannie Mae) 本周更新了其公寓规则。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Fannie Mae',
+            target: '房利美',
+            annotatedTarget: '房利美（Fannie Mae）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Fannie Mae updated its condo rules this week.',
+    });
+
+    expect(res.text).toBe('房利美（Fannie Mae） 本周更新了其公寓规则。');
+  });
+
+  it('accepts glossary output when model leaves the source term in place', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          'Fannie Mae 本周更新了其公寓规则。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Fannie Mae',
+            target: '房利美',
+            annotatedTarget: '房利美（Fannie Mae）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Fannie Mae updated its condo rules this week.',
+    });
+
+    expect(res.text).toBe('房利美（Fannie Mae） 本周更新了其公寓规则。');
+  });
+
+  it('protects same-entity full-name plus acronym source pairs with a single placeholder and restores one annotation', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '[[[EG_TERM_0001]]] 宣布了规则调整。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Federal Housing Finance Agency',
+            target: '联邦住房金融局',
+            annotatedTarget: '联邦住房金融局（FHFA）',
+            annotateFirstBodyOccurrence: true,
+          },
+          {
+            source: 'FHFA',
+            target: '联邦住房金融局',
+            annotatedTarget: '联邦住房金融局（FHFA）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Federal Housing Finance Agency (FHFA) announced rule changes.',
+    });
+
+    expect(res.text).toBe('联邦住房金融局（FHFA） 宣布了规则调整。');
+    expect(client.generateContent.mock.calls[0]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain('[[[EG_TERM_0001]]]');
+    expect(client.generateContent.mock.calls[0]?.[0]?.contents?.[0]?.parts?.[0]?.text).not.toContain('[[[EG_TERM_0002]]]');
+  });
+
+  it('collapses manual duplicate parenthetical text that trails a retained placeholder', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '[[[EG_TERM_0001]]]（房利美）更新了其公寓规则。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Fannie Mae',
+            target: '房利美',
+            annotatedTarget: '房利美（Fannie Mae）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Fannie Mae updated its condo rules.',
+    });
+
+    expect(res.text).toBe('房利美（Fannie Mae）更新了其公寓规则。');
+  });
+
+  it('collapses model-authored full-name plus acronym glosses into the canonical annotation', async () => {
+    const client = {
+      generateContent: vi.fn().mockResolvedValue({
+        text: [
+          '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+          '联邦住房金融局（Federal Housing Finance Agency，简称 FHFA）宣布了规则调整。',
+          '<<<END_EG_BLOCK:0001>>>',
+        ].join('\n'),
+      }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'Federal Housing Finance Agency',
+            target: '联邦住房金融局',
+            annotatedTarget: '联邦住房金融局（FHFA）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'Federal Housing Finance Agency announced rule changes.',
+    });
+
+    expect(res.text).toBe('联邦住房金融局（FHFA）宣布了规则调整。');
+  });
+
   it('repairs output when a protected placeholder is dropped', async () => {
     const client = {
       generateContent: vi
@@ -229,6 +481,70 @@ describe('TranslatorService', () => {
 
     expect(res.text).toBe('Brett Walsdorf 表示市场仍然紧张。');
     expect(client.generateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it('repairs the specific block when an earlier protected term is dropped but a later block still contains the same translated term', async () => {
+    const client = {
+      generateContent: vi
+        .fn()
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+            '该机构修改了规则。',
+            '<<<END_EG_BLOCK:0001>>>',
+            '',
+            '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+            '联邦住房金融局继续提供严格监管。',
+            '<<<END_EG_BLOCK:0002>>>',
+          ].join('\n'),
+        })
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+            '该机构修改了规则。',
+            '<<<END_EG_BLOCK:0001>>>',
+            '',
+            '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+            '联邦住房金融局继续提供严格监管。',
+            '<<<END_EG_BLOCK:0002>>>',
+          ].join('\n'),
+        })
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:PARAGRAPH>>>',
+            '联邦住房金融局修改了规则。',
+            '<<<END_EG_BLOCK:0001>>>',
+            '',
+            '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+            '联邦住房金融局继续提供严格监管。',
+            '<<<END_EG_BLOCK:0002>>>',
+          ].join('\n'),
+        }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({
+      'asset/translate_prompts.txt': 'PROMPT',
+      'asset/translation_terms.json': JSON.stringify({
+        glossary: [
+          {
+            source: 'FHFA',
+            target: '联邦住房金融局',
+            annotatedTarget: '联邦住房金融局（FHFA）',
+            annotateFirstBodyOccurrence: true,
+          },
+        ],
+      }),
+    });
+
+    const res = await svc.translateArticle({
+      markdownContent: 'FHFA changed the rules.\n\nFHFA continues providing strict oversight.',
+    });
+
+    expect(res.text).toBe('联邦住房金融局（FHFA）修改了规则。\n\n联邦住房金融局继续提供严格监管。');
+    expect(client.generateContent).toHaveBeenCalledTimes(3);
+    expect(client.generateContent.mock.calls[2]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain('<<<EG_BLOCK:0001:PARAGRAPH>>>');
+    expect(client.generateContent.mock.calls[2]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain('[[[EG_TERM_0001]]]');
   });
 
   it('accepts already-restored protected terms when model outputs final text directly', async () => {

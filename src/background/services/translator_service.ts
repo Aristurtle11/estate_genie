@@ -8,6 +8,7 @@ import {
   serializeTranslationBlocks,
 } from './translation_blocks';
 import {
+  PreparedTermReplacement,
   PreparedTranslationTerms,
   TranslationTermsConfig,
   prepareTranslationTerms,
@@ -72,6 +73,7 @@ const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
 const cachedPrompts = new Map<string, string>();
 const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
+const TERM_PLACEHOLDER_RE = /\[\[\[EG_TERM_\d{4}\]\]\]/g;
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
   'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
@@ -108,6 +110,13 @@ function buildPromptFromTemplate(
   if (meta.fallbackTitle) lines.push(`${fallbackTitleLabel}${meta.fallbackTitle}`);
   if (meta.sourceUrl) lines.push(`原文链接：${meta.sourceUrl}`);
   return lines.join('\n');
+}
+
+interface TermRestoreFailure {
+  sourceBlock: TranslationBlock;
+  translatedText: string;
+  errors: string[];
+  missingPlaceholders: string[];
 }
 
 export class TranslatorService implements ITranslatorService {
@@ -284,7 +293,7 @@ export class TranslatorService implements ITranslatorService {
     const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, initial.text);
     let restoreError: string | undefined;
     if (rebuilt.ok) {
-      const restored = restoreTranslationTerms(rebuilt.markdown ?? '', args.termProtection.replacements);
+      const restored = this.restoreTermsByBlock(rebuilt.markdown ?? '', args.sourceBlocks, args.termProtection.replacements);
       if (restored.ok) return restored.text ?? '';
       restoreError = restored.errors[0];
     }
@@ -299,8 +308,36 @@ export class TranslatorService implements ITranslatorService {
     });
     const repairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, repaired);
     if (repairedRebuild.ok) {
-      const restored = restoreTranslationTerms(repairedRebuild.markdown ?? '', args.termProtection.replacements);
+      const restored = this.restoreTermsByBlock(
+        repairedRebuild.markdown ?? '',
+        args.sourceBlocks,
+        args.termProtection.replacements
+      );
       if (restored.ok) return restored.text ?? '';
+      const repairableFailures = restored.failures.filter((failure) => failure.missingPlaceholders.length > 0);
+      if (repairableFailures.length) {
+        const termRepaired = await this.repairDroppedTermBlocks({
+          model: args.model,
+          mergedConfig: args.mergedConfig,
+          promptTemplate: args.promptTemplate,
+          serializedBlocks,
+          brokenOutput: repaired,
+          meta: args.meta,
+          termFailures: repairableFailures,
+          termProtection: args.termProtection,
+        });
+        const termRepairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, termRepaired);
+        if (termRepairedRebuild.ok) {
+          const termRestored = this.restoreTermsByBlock(
+            termRepairedRebuild.markdown ?? '',
+            args.sourceBlocks,
+            args.termProtection.replacements
+          );
+          if (termRestored.ok) return termRestored.text ?? '';
+          throw new Error(termRestored.errors[0] ?? 'translation_term_restore_invalid');
+        }
+        throw new Error(termRepairedRebuild.errors[0] ?? restored.errors[0] ?? 'translation_term_restore_invalid');
+      }
       throw new Error(restored.errors[0] ?? 'translation_term_restore_invalid');
     }
 
@@ -324,6 +361,140 @@ export class TranslatorService implements ITranslatorService {
     parts.push('');
     parts.push('你上一次错误的输出（仅供参考，不要沿用其错误格式）：');
     parts.push(args.brokenOutput);
+    const repaired = await this.client.generateContent({
+      model: args.model,
+      contents: [{ role: 'user', parts: [{ text: parts.join('\n') }] }],
+      config: args.mergedConfig,
+    });
+    if (!repaired.text) throw new Error(repaired.finishReason ?? 'empty_response');
+    return repaired.text;
+  }
+
+  private restoreTermsByBlock(
+    translatedMarkdown: string,
+    sourceBlocks: TranslationBlock[],
+    replacements: Map<string, PreparedTermReplacement>
+  ): { ok: boolean; text?: string; errors: string[]; failures: TermRestoreFailure[] } {
+    if (!replacements.size) {
+      return { ok: true, text: translatedMarkdown, errors: [], failures: [] };
+    }
+
+    const translatedBlocks = markdownToTranslationBlocks(translatedMarkdown);
+    if (translatedBlocks.length !== sourceBlocks.length) {
+      return {
+        ok: false,
+        errors: ['translation_term_block_count_mismatch'],
+        failures: [],
+      };
+    }
+
+    const failures: TermRestoreFailure[] = [];
+    const outputBlocks: string[] = [];
+
+    sourceBlocks.forEach((sourceBlock, index) => {
+      if (sourceBlock.kind === 'image') {
+        outputBlocks.push(sourceBlock.sourceMarkdown);
+        return;
+      }
+
+      const translatedBlock = translatedBlocks[index];
+      if (!translatedBlock || translatedBlock.kind !== sourceBlock.kind) {
+        failures.push({
+          sourceBlock,
+          translatedText: translatedBlock?.text ?? '',
+          errors: [`translation_term_block_mismatch_${sourceBlock.id}`],
+          missingPlaceholders: [],
+        });
+        return;
+      }
+
+      const placeholders = sourceBlock.text.match(TERM_PLACEHOLDER_RE) ?? [];
+      let restoredText = translatedBlock.text;
+
+      if (placeholders.length) {
+        const blockReplacements = new Map<string, PreparedTermReplacement>();
+        placeholders.forEach((placeholder) => {
+          const replacement = replacements.get(placeholder);
+          if (replacement) blockReplacements.set(placeholder, replacement);
+        });
+
+        const restored = restoreTranslationTerms(translatedBlock.text, blockReplacements);
+        if (!restored.ok) {
+          failures.push({
+            sourceBlock,
+            translatedText: translatedBlock.text,
+            errors: restored.errors,
+            missingPlaceholders: restored.errors
+              .filter((error) => error.startsWith('missing_term_placeholder_'))
+              .map((error) => error.replace('missing_term_placeholder_', '')),
+          });
+          return;
+        }
+        restoredText = restored.text ?? translatedBlock.text;
+      }
+
+      outputBlocks.push(
+        sourceBlock.kind === 'heading'
+          ? `${'#'.repeat(sourceBlock.level ?? 2)} ${restoredText}`
+          : restoredText
+      );
+    });
+
+    if (failures.length) {
+      return {
+        ok: false,
+        errors: Array.from(new Set(failures.flatMap((failure) => failure.errors))),
+        failures,
+      };
+    }
+
+    return {
+      ok: true,
+      text: outputBlocks.join('\n\n'),
+      errors: [],
+      failures: [],
+    };
+  }
+
+  private async repairDroppedTermBlocks(args: {
+    model: string;
+    mergedConfig: Record<string, unknown>;
+    promptTemplate: string;
+    serializedBlocks: string;
+    brokenOutput: string;
+    meta: { sourceUrl?: string; fallbackTitle?: string };
+    termFailures: TermRestoreFailure[];
+    termProtection: PreparedTranslationTerms;
+  }): Promise<string> {
+    const parts = [args.promptTemplate.trim(), BLOCK_PROTOCOL_REPAIR_INSTRUCTIONS];
+    if (args.meta.fallbackTitle) parts.push(`原文标题：${args.meta.fallbackTitle}`);
+    if (args.meta.sourceUrl) parts.push(`原文链接：${args.meta.sourceUrl}`);
+    parts.push('');
+    parts.push('以下 block 丢失了必须原样保留的术语占位符。请重新输出完整合法的 BLOCK 结果，并重点修复这些 block：');
+    args.termFailures.forEach((failure) => {
+      const labels = (failure.missingPlaceholders.length
+        ? failure.missingPlaceholders
+        : failure.sourceBlock.text.match(TERM_PLACEHOLDER_RE) ?? []
+      ).map((placeholder) => {
+        const replacement = args.termProtection.replacements.get(placeholder);
+        return replacement ? `${placeholder}（${replacement.source}）` : placeholder;
+      });
+      parts.push(`- BLOCK ${failure.sourceBlock.id}: 必须保留 ${labels.join('，')}`);
+      parts.push(`  该 block 原文：${failure.sourceBlock.text}`);
+      parts.push(`  你上一次的错误译文：${failure.translatedText}`);
+    });
+    parts.push('');
+    parts.push('修复要求：');
+    parts.push('1. 上述 placeholder 必须保留在对应 block 内，不得删除、改写、拆分或移动到其他 block。');
+    parts.push('2. 不要用“该机构”“该公司”“其”等指代替代这些 placeholder。');
+    parts.push('3. 仍然必须输出完整的全部 block，不要只返回局部。');
+    parts.push('');
+    parts.push('原始待翻译正文（BLOCK 协议）：');
+    parts.push(args.serializedBlocks);
+    parts.push('');
+    parts.push('你上一次错误的输出（仅供参考，不要沿用其错误）：');
+    parts.push(args.brokenOutput);
+
     const repaired = await this.client.generateContent({
       model: args.model,
       contents: [{ role: 'user', parts: [{ text: parts.join('\n') }] }],

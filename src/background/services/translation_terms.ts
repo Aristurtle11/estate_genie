@@ -12,9 +12,17 @@ export interface TranslationTermsConfig {
   doNotTranslate?: string[];
 }
 
+export interface PreparedTermReplacement {
+  entityKey: string;
+  source: string;
+  plain: string;
+  annotated?: string;
+  annotateAfterRestore: boolean;
+}
+
 export interface PreparedTranslationTerms {
   blocks: TranslationBlock[];
-  replacements: Map<string, string>;
+  replacements: Map<string, PreparedTermReplacement>;
   hasProtectedTerms: boolean;
 }
 
@@ -27,6 +35,7 @@ export interface RestoreTranslationTermsResult {
 type CompiledTerm =
   | {
     kind: 'glossary';
+    entityKey: string;
     source: string;
     target: string;
     annotatedTarget?: string;
@@ -34,6 +43,7 @@ type CompiledTerm =
   }
   | {
     kind: 'dnt';
+    entityKey: string;
     source: string;
   };
 
@@ -58,7 +68,7 @@ export function prepareTranslationTerms(
     };
   }
 
-  const replacements = new Map<string, string>();
+  const replacements = new Map<string, PreparedTermReplacement>();
   const annotatedInBody = new Set<string>();
   let nextId = 1;
 
@@ -83,7 +93,7 @@ export function prepareTranslationTerms(
 
 export function restoreTranslationTerms(
   text: string,
-  replacements: Map<string, string>
+  replacements: Map<string, PreparedTermReplacement>
 ): RestoreTranslationTermsResult {
   if (!replacements.size) {
     return { ok: true, text, errors: [] };
@@ -91,22 +101,24 @@ export function restoreTranslationTerms(
 
   let restored = text;
   const errors: string[] = [];
-  const consumedReplacements: Array<{ marker: string; replacement: string }> = [];
+  const consumedReplacements: Array<{ marker: string; replacement: string; meta: PreparedTermReplacement }> = [];
   let consumedIndex = 1;
 
   for (const [placeholder, replacement] of replacements.entries()) {
     const count = countOccurrences(restored, placeholder);
     if (count === 1) {
-      restored = restored.replace(placeholder, replacement);
+      const marker = `[[[EG_RESTORED_${String(consumedIndex++).padStart(4, '0')}]]]`;
+      restored = restored.replace(placeholder, marker);
+      consumedReplacements.push({ marker, replacement: replacement.plain, meta: replacement });
       continue;
     }
 
     if (count === 0) {
-      const replacementCount = countOccurrences(restored, replacement);
-      if (replacementCount >= 1) {
-        const marker = `[[[EG_RESTORED_${String(consumedIndex++).padStart(4, '0')}]]]`;
-        restored = replaceFirst(restored, replacement, marker);
-        consumedReplacements.push({ marker, replacement });
+      const marker = `[[[EG_RESTORED_${String(consumedIndex++).padStart(4, '0')}]]]`;
+      const consumed = consumeFirstReplacement(restored, replacement, marker);
+      if (consumed) {
+        restored = consumed.text;
+        consumedReplacements.push({ marker, replacement: consumed.replacement, meta: replacement });
         continue;
       }
       errors.push(`missing_term_placeholder_${placeholder}`);
@@ -116,9 +128,18 @@ export function restoreTranslationTerms(
     errors.push(`duplicate_term_placeholder_${placeholder}`);
   }
 
-  consumedReplacements.forEach(({ marker, replacement }) => {
-    restored = restored.replace(marker, replacement);
+  consumedReplacements.forEach(({ marker, replacement, meta }) => {
+    const finalReplacement =
+      meta.annotateAfterRestore && meta.annotated && replacement === meta.plain
+        ? meta.annotated
+        : replacement;
+    restored = restored.replace(marker, finalReplacement);
   });
+
+  restored = collapseRedundantAdjacentAnnotations(
+    restored,
+    consumedReplacements.map(({ meta }) => meta)
+  );
 
   const leftovers = restored.match(PLACEHOLDER_RE) ?? [];
   leftovers.forEach((placeholder) => {
@@ -137,6 +158,7 @@ function compileTerms(config: TranslationTermsConfig): CompiledTerm[] {
     .filter((entry) => entry.source?.trim() && entry.target?.trim())
     .map((entry) => ({
       kind: 'glossary' as const,
+      entityKey: entry.annotatedTarget?.trim() || entry.target.trim(),
       source: entry.source.trim(),
       target: entry.target.trim(),
       annotatedTarget: entry.annotatedTarget?.trim(),
@@ -147,6 +169,7 @@ function compileTerms(config: TranslationTermsConfig): CompiledTerm[] {
     .filter((entry) => entry?.trim())
     .map((entry) => ({
       kind: 'dnt' as const,
+      entityKey: entry.trim(),
       source: entry.trim(),
     }));
 
@@ -158,13 +181,22 @@ function replaceTermsInText(
   blockKind: TranslationBlock['kind'],
   terms: CompiledTerm[],
   annotatedInBody: Set<string>,
-  replacements: Map<string, string>,
+  replacements: Map<string, PreparedTermReplacement>,
   nextPlaceholder: () => string
 ): string {
   let cursor = 0;
   let out = '';
 
   while (cursor < text.length) {
+    const composite = findCompositeEntityTermAt(text, cursor, terms);
+    if (composite) {
+      const placeholder = nextPlaceholder();
+      replacements.set(placeholder, resolveReplacement(composite.primaryTerm, blockKind, annotatedInBody));
+      out += placeholder;
+      cursor += composite.length;
+      continue;
+    }
+
     const match = findTermAt(text, cursor, terms);
     if (!match) {
       out += text[cursor];
@@ -190,6 +222,46 @@ function findTermAt(text: string, index: number, terms: CompiledTerm[]): Compile
   return null;
 }
 
+function findCompositeEntityTermAt(
+  text: string,
+  index: number,
+  terms: CompiledTerm[]
+): { primaryTerm: CompiledTerm; length: number } | null {
+  const first = findTermAt(text, index, terms);
+  if (!first || first.kind !== 'glossary') return null;
+
+  let cursor = index + first.source.length;
+  cursor = consumeInlineWhitespace(text, cursor);
+
+  const open = text[cursor];
+  if (open !== '(' && open !== '（') return null;
+  cursor += 1;
+  cursor = consumeInlineWhitespace(text, cursor);
+
+  const second = findTermAt(text, cursor, terms);
+  if (!second || second.kind !== 'glossary' || second.entityKey !== first.entityKey) {
+    return null;
+  }
+  cursor += second.source.length;
+  cursor = consumeInlineWhitespace(text, cursor);
+
+  const close = text[cursor];
+  if (close !== ')' && close !== '）') return null;
+
+  return {
+    primaryTerm: first,
+    length: cursor + 1 - index,
+  };
+}
+
+function consumeInlineWhitespace(text: string, index: number): number {
+  let cursor = index;
+  while (cursor < text.length && /\s/.test(text[cursor] ?? '')) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
 function matchesBoundaries(text: string, index: number, source: string): boolean {
   const end = index + source.length;
   const startsWithWord = isAsciiWordChar(source[0] ?? '');
@@ -206,20 +278,39 @@ function resolveReplacement(
   term: CompiledTerm,
   blockKind: TranslationBlock['kind'],
   annotatedInBody: Set<string>
-): string {
-  if (term.kind === 'dnt') return term.source;
+): PreparedTermReplacement {
+  if (term.kind === 'dnt') {
+    return {
+      source: term.source,
+      plain: term.source,
+      entityKey: term.entityKey,
+      annotateAfterRestore: false,
+    };
+  }
 
   if (
     blockKind === 'paragraph' &&
     term.annotateFirstBodyOccurrence &&
     term.annotatedTarget &&
-    !annotatedInBody.has(term.source)
+    !annotatedInBody.has(term.entityKey)
   ) {
-    annotatedInBody.add(term.source);
-    return term.annotatedTarget;
+    annotatedInBody.add(term.entityKey);
+    return {
+      entityKey: term.entityKey,
+      source: term.source,
+      plain: term.target,
+      annotated: term.annotatedTarget,
+      annotateAfterRestore: true,
+    };
   }
 
-  return term.target;
+  return {
+    entityKey: term.entityKey,
+    source: term.source,
+    plain: term.target,
+    annotated: term.annotatedTarget,
+    annotateAfterRestore: false,
+  };
 }
 
 function isAsciiWordChar(char: string): boolean {
@@ -234,4 +325,170 @@ function replaceFirst(text: string, token: string, replacement: string): string 
   const index = text.indexOf(token);
   if (index < 0) return text;
   return `${text.slice(0, index)}${replacement}${text.slice(index + token.length)}`;
+}
+
+function replaceRange(text: string, start: number, end: number, replacement: string): string {
+  return `${text.slice(0, start)}${replacement}${text.slice(end)}`;
+}
+
+function consumeFirstReplacement(
+  text: string,
+  replacement: PreparedTermReplacement,
+  marker: string
+): { text: string; replacement: string } | null {
+  if (replacement.annotated) {
+    const expandedAnnotated = consumeExpandedAnnotatedReplacement(text, replacement, marker);
+    if (expandedAnnotated) {
+      return expandedAnnotated;
+    }
+  }
+
+  if (replacement.annotated) {
+    const annotatedPattern = buildFlexibleTokenPattern(replacement.annotated);
+    const annotatedMatch = annotatedPattern.exec(text);
+    if (annotatedMatch?.index != null) {
+      return {
+        text: replaceRange(text, annotatedMatch.index, annotatedMatch.index + annotatedMatch[0].length, marker),
+        replacement: replacement.annotated,
+      };
+    }
+  }
+
+  const exactCandidates = [
+    { token: replacement.plain, replacement: replacement.plain },
+    { token: replacement.source, replacement: replacement.plain },
+  ].filter((candidate, index, candidates) => {
+    return candidates.findIndex((item) => item.token === candidate.token) === index;
+  });
+
+  for (const candidate of exactCandidates) {
+    if (!text.includes(candidate.token)) continue;
+    return {
+      text: replaceFirst(text, candidate.token, marker),
+      replacement: candidate.replacement,
+    };
+  }
+  return null;
+}
+
+function consumeExpandedAnnotatedReplacement(
+  text: string,
+  replacement: PreparedTermReplacement,
+  marker: string
+): { text: string; replacement: string } | null {
+  if (!replacement.annotated) return null;
+
+  const pattern = new RegExp(`${escapeRegExp(replacement.plain)}\\s*[（(]([^）)]*)[）)]`);
+  const match = pattern.exec(text);
+  if (!match || match.index == null) return null;
+
+  const inner = normalizeLooseToken(match[1] ?? '');
+  if (!inner) return null;
+
+  const annotationLabel = extractAnnotationLabel(replacement.annotated);
+  const candidates = [replacement.plain, replacement.source, annotationLabel]
+    .filter(Boolean)
+    .map((candidate) => normalizeLooseToken(candidate));
+
+  if (!candidates.some((candidate) => candidate && inner.includes(candidate))) {
+    return null;
+  }
+
+  return {
+    text: replaceRange(text, match.index, match.index + match[0].length, marker),
+    replacement: replacement.annotated,
+  };
+}
+
+function collapseRedundantAdjacentAnnotations(
+  text: string,
+  replacements: PreparedTermReplacement[]
+): string {
+  const metas = Array.from(
+    new Map(
+      replacements.map((replacement) => [
+        `${replacement.entityKey}\u0000${replacement.plain}\u0000${replacement.annotated ?? ''}`,
+        replacement,
+      ])
+    ).values()
+  );
+
+  let normalized = text;
+  metas.forEach((replacement) => {
+    if (replacement.annotated) {
+      const annotatedDuplicateCandidates = Array.from(
+        new Set([replacement.plain, replacement.source, replacement.annotated].filter(Boolean) as string[])
+      );
+      normalized = collapseTrailingParentheticalDuplicate(
+        normalized,
+        replacement.annotated,
+        annotatedDuplicateCandidates
+      );
+    }
+    normalized = collapseTrailingParentheticalDuplicate(normalized, replacement.plain, [replacement.plain]);
+  });
+  return normalized;
+}
+
+function collapseTrailingParentheticalDuplicate(
+  text: string,
+  anchor: string,
+  duplicateCandidates: string[]
+): string {
+  if (!anchor || !duplicateCandidates.length) return text;
+
+  const duplicatePattern = duplicateCandidates
+    .map((candidate) => buildFlexibleTokenPattern(candidate).source)
+    .join('|');
+
+  if (!duplicatePattern) return text;
+
+  const pattern = new RegExp(
+    `(${escapeRegExp(anchor)})\\s*[（(]\\s*(?:${duplicatePattern})\\s*[）)]`,
+    'g'
+  );
+  return text.replace(pattern, '$1');
+}
+
+function extractAnnotationLabel(annotated: string): string {
+  const match = annotated.match(/[（(]\s*([^()（）]+?)\s*[）)]\s*$/);
+  return match?.[1]?.trim() ?? '';
+}
+
+function normalizeLooseToken(token: string): string {
+  return token
+    .replace(/[（(]/g, '(')
+    .replace(/[）)]/g, ')')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function buildFlexibleTokenPattern(token: string): RegExp {
+  let pattern = '';
+
+  for (const char of token) {
+    if (char === '（' || char === '(') {
+      pattern += '\\s*[（(]\\s*';
+      continue;
+    }
+
+    if (char === '）' || char === ')') {
+      pattern += '\\s*[）)]';
+      continue;
+    }
+
+    if (/\s/.test(char)) {
+      pattern += '\\s*';
+      continue;
+    }
+
+    pattern += escapeRegExp(char);
+  }
+
+  return new RegExp(pattern);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
