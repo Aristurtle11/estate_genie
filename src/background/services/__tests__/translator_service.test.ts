@@ -547,6 +547,49 @@ describe('TranslatorService', () => {
     expect(client.generateContent.mock.calls[2]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain('[[[EG_TERM_0001]]]');
   });
 
+  it('repairs heading blocks when the model leaves an English subheading untranslated', async () => {
+    const client = {
+      generateContent: vi
+        .fn()
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:HEADING:2>>>',
+            "What's in the new rules?",
+            '<<<END_EG_BLOCK:0001>>>',
+            '',
+            '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+            '自 2027 年起，储备金要求将进一步提高。',
+            '<<<END_EG_BLOCK:0002>>>',
+          ].join('\n'),
+        })
+        .mockResolvedValueOnce({
+          text: [
+            '<<<EG_BLOCK:0001:HEADING:2>>>',
+            '新规包含哪些内容？',
+            '<<<END_EG_BLOCK:0001>>>',
+            '',
+            '<<<EG_BLOCK:0002:PARAGRAPH>>>',
+            '自 2027 年起，储备金要求将进一步提高。',
+            '<<<END_EG_BLOCK:0002>>>',
+          ].join('\n'),
+        }),
+      createChat: vi.fn(),
+    };
+    const svc = new TranslatorService(client, mockSettings());
+    mockPromptFiles({ 'asset/translate_prompts.txt': 'PROMPT' });
+
+    const res = await svc.translateArticle({
+      markdownContent: "## What's in the new rules?\n\nReserve requirements will increase starting in 2027.",
+    });
+
+    expect(res.text).toBe('## 新规包含哪些内容？\n\n自 2027 年起，储备金要求将进一步提高。');
+    expect(client.generateContent).toHaveBeenCalledTimes(2);
+    expect(client.generateContent.mock.calls[1]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain('BLOCK 0001');
+    expect(client.generateContent.mock.calls[1]?.[0]?.contents?.[0]?.parts?.[0]?.text).toContain(
+      "What's in the new rules?"
+    );
+  });
+
   it('accepts already-restored protected terms when model outputs final text directly', async () => {
     const client = {
       generateContent: vi.fn().mockResolvedValue({

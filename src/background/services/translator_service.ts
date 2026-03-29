@@ -119,6 +119,20 @@ interface TermRestoreFailure {
   missingPlaceholders: string[];
 }
 
+interface HeadingTranslationFailure {
+  sourceBlock: TranslationBlock;
+  translatedText: string;
+}
+
+interface FinalizedBlockTranslationResult {
+  ok: boolean;
+  text?: string;
+  rebuildErrors: string[];
+  restoreErrors: string[];
+  termFailures: TermRestoreFailure[];
+  headingFailures: HeadingTranslationFailure[];
+}
+
 export class TranslatorService implements ITranslatorService {
   constructor(
     private readonly client: GeminiClient,
@@ -290,13 +304,28 @@ export class TranslatorService implements ITranslatorService {
     });
     if (!initial.text) throw new Error(initial.finishReason ?? 'empty_response');
 
-    const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, initial.text);
-    let restoreError: string | undefined;
-    if (rebuilt.ok) {
-      const restored = this.restoreTermsByBlock(rebuilt.markdown ?? '', args.sourceBlocks, args.termProtection.replacements);
-      if (restored.ok) return restored.text ?? '';
-      restoreError = restored.errors[0];
+    const initialFinalized = this.finalizeTranslatedBlocks({
+      translatedBlockOutput: initial.text,
+      sourceBlocks: args.sourceBlocks,
+      replacements: args.termProtection.replacements,
+    });
+    if (initialFinalized.ok) {
+      return initialFinalized.text ?? '';
     }
+    if (initialFinalized.headingFailures.length) {
+      return this.repairHeadingFailures({
+        model: args.model,
+        mergedConfig: args.mergedConfig,
+        promptTemplate: args.promptTemplate,
+        serializedBlocks,
+        brokenOutput: initial.text,
+        meta: args.meta,
+        headingFailures: initialFinalized.headingFailures,
+        sourceBlocks: args.sourceBlocks,
+        replacements: args.termProtection.replacements,
+      });
+    }
+    const restoreError = initialFinalized.restoreErrors[0];
 
     const repaired = await this.repairTranslatedBlocks({
       model: args.model,
@@ -306,42 +335,77 @@ export class TranslatorService implements ITranslatorService {
       brokenOutput: initial.text,
       meta: args.meta,
     });
-    const repairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, repaired);
-    if (repairedRebuild.ok) {
-      const restored = this.restoreTermsByBlock(
-        repairedRebuild.markdown ?? '',
-        args.sourceBlocks,
-        args.termProtection.replacements
-      );
-      if (restored.ok) return restored.text ?? '';
-      const repairableFailures = restored.failures.filter((failure) => failure.missingPlaceholders.length > 0);
-      if (repairableFailures.length) {
-        const termRepaired = await this.repairDroppedTermBlocks({
+    const repairedFinalized = this.finalizeTranslatedBlocks({
+      translatedBlockOutput: repaired,
+      sourceBlocks: args.sourceBlocks,
+      replacements: args.termProtection.replacements,
+    });
+    if (repairedFinalized.ok) {
+      return repairedFinalized.text ?? '';
+    }
+
+    const repairableFailures = repairedFinalized.termFailures.filter(
+      (failure) => failure.missingPlaceholders.length > 0
+    );
+    if (repairableFailures.length) {
+      const termRepaired = await this.repairDroppedTermBlocks({
+        model: args.model,
+        mergedConfig: args.mergedConfig,
+        promptTemplate: args.promptTemplate,
+        serializedBlocks,
+        brokenOutput: repaired,
+        meta: args.meta,
+        termFailures: repairableFailures,
+        termProtection: args.termProtection,
+      });
+      const termRepairedFinalized = this.finalizeTranslatedBlocks({
+        translatedBlockOutput: termRepaired,
+        sourceBlocks: args.sourceBlocks,
+        replacements: args.termProtection.replacements,
+      });
+      if (termRepairedFinalized.ok) {
+        return termRepairedFinalized.text ?? '';
+      }
+      if (termRepairedFinalized.headingFailures.length) {
+        return this.repairHeadingFailures({
           model: args.model,
           mergedConfig: args.mergedConfig,
           promptTemplate: args.promptTemplate,
           serializedBlocks,
-          brokenOutput: repaired,
+          brokenOutput: termRepaired,
           meta: args.meta,
-          termFailures: repairableFailures,
-          termProtection: args.termProtection,
+          headingFailures: termRepairedFinalized.headingFailures,
+          sourceBlocks: args.sourceBlocks,
+          replacements: args.termProtection.replacements,
         });
-        const termRepairedRebuild = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, termRepaired);
-        if (termRepairedRebuild.ok) {
-          const termRestored = this.restoreTermsByBlock(
-            termRepairedRebuild.markdown ?? '',
-            args.sourceBlocks,
-            args.termProtection.replacements
-          );
-          if (termRestored.ok) return termRestored.text ?? '';
-          throw new Error(termRestored.errors[0] ?? 'translation_term_restore_invalid');
-        }
-        throw new Error(termRepairedRebuild.errors[0] ?? restored.errors[0] ?? 'translation_term_restore_invalid');
       }
-      throw new Error(restored.errors[0] ?? 'translation_term_restore_invalid');
+      throw new Error(
+        termRepairedFinalized.restoreErrors[0]
+          ?? termRepairedFinalized.rebuildErrors[0]
+          ?? 'translation_term_restore_invalid'
+      );
     }
 
-    throw new Error(repairedRebuild.errors[0] ?? restoreError ?? rebuilt.errors[0] ?? 'translation_block_protocol_invalid');
+    if (repairedFinalized.headingFailures.length) {
+      return this.repairHeadingFailures({
+        model: args.model,
+        mergedConfig: args.mergedConfig,
+        promptTemplate: args.promptTemplate,
+        serializedBlocks,
+        brokenOutput: repaired,
+        meta: args.meta,
+        headingFailures: repairedFinalized.headingFailures,
+        sourceBlocks: args.sourceBlocks,
+        replacements: args.termProtection.replacements,
+      });
+    }
+
+    throw new Error(
+      repairedFinalized.rebuildErrors[0]
+        ?? repairedFinalized.restoreErrors[0]
+        ?? restoreError
+        ?? 'translation_block_protocol_invalid'
+    );
   }
 
   private async repairTranslatedBlocks(args: {
@@ -368,6 +432,93 @@ export class TranslatorService implements ITranslatorService {
     });
     if (!repaired.text) throw new Error(repaired.finishReason ?? 'empty_response');
     return repaired.text;
+  }
+
+  private finalizeTranslatedBlocks(args: {
+    translatedBlockOutput: string;
+    sourceBlocks: TranslationBlock[];
+    replacements: Map<string, PreparedTermReplacement>;
+  }): FinalizedBlockTranslationResult {
+    const rebuilt = rebuildMarkdownFromTranslatedBlocks(args.sourceBlocks, args.translatedBlockOutput);
+    if (!rebuilt.ok) {
+      return {
+        ok: false,
+        rebuildErrors: rebuilt.errors,
+        restoreErrors: [],
+        termFailures: [],
+        headingFailures: [],
+      };
+    }
+
+    const restored = this.restoreTermsByBlock(rebuilt.markdown ?? '', args.sourceBlocks, args.replacements);
+    if (!restored.ok) {
+      return {
+        ok: false,
+        rebuildErrors: [],
+        restoreErrors: restored.errors,
+        termFailures: restored.failures,
+        headingFailures: [],
+      };
+    }
+
+    const headingFailures = this.findUntranslatedHeadingBlocks(restored.text ?? '', args.sourceBlocks);
+    if (headingFailures.length) {
+      return {
+        ok: false,
+        text: restored.text,
+        rebuildErrors: [],
+        restoreErrors: [],
+        termFailures: [],
+        headingFailures,
+      };
+    }
+
+    return {
+      ok: true,
+      text: restored.text ?? '',
+      rebuildErrors: [],
+      restoreErrors: [],
+      termFailures: [],
+      headingFailures: [],
+    };
+  }
+
+  private findUntranslatedHeadingBlocks(
+    translatedMarkdown: string,
+    sourceBlocks: TranslationBlock[]
+  ): HeadingTranslationFailure[] {
+    const translatedBlocks = markdownToTranslationBlocks(translatedMarkdown);
+    if (translatedBlocks.length !== sourceBlocks.length) {
+      return [];
+    }
+
+    const failures: HeadingTranslationFailure[] = [];
+    sourceBlocks.forEach((sourceBlock, index) => {
+      if (sourceBlock.kind !== 'heading') return;
+      const translatedBlock = translatedBlocks[index];
+      if (!translatedBlock || translatedBlock.kind !== 'heading') return;
+      if (!this.isHeadingEffectivelyUntranslated(sourceBlock.text, translatedBlock.text)) return;
+      failures.push({
+        sourceBlock,
+        translatedText: translatedBlock.text,
+      });
+    });
+    return failures;
+  }
+
+  private isHeadingEffectivelyUntranslated(sourceText: string, translatedText: string): boolean {
+    if (!/[A-Za-z]{3,}/.test(sourceText)) return false;
+    if (/[一-龥]/.test(translatedText)) return false;
+    return this.normalizeHeadingForComparison(sourceText) === this.normalizeHeadingForComparison(translatedText);
+  }
+
+  private normalizeHeadingForComparison(text: string): string {
+    return text
+      .replace(/['"`‘’“”]/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[?!？！.,，:：;；()[\]{}]/g, '')
+      .trim()
+      .toLowerCase();
   }
 
   private restoreTermsByBlock(
@@ -488,6 +639,82 @@ export class TranslatorService implements ITranslatorService {
     parts.push('1. 上述 placeholder 必须保留在对应 block 内，不得删除、改写、拆分或移动到其他 block。');
     parts.push('2. 不要用“该机构”“该公司”“其”等指代替代这些 placeholder。');
     parts.push('3. 仍然必须输出完整的全部 block，不要只返回局部。');
+    parts.push('');
+    parts.push('原始待翻译正文（BLOCK 协议）：');
+    parts.push(args.serializedBlocks);
+    parts.push('');
+    parts.push('你上一次错误的输出（仅供参考，不要沿用其错误）：');
+    parts.push(args.brokenOutput);
+
+    const repaired = await this.client.generateContent({
+      model: args.model,
+      contents: [{ role: 'user', parts: [{ text: parts.join('\n') }] }],
+      config: args.mergedConfig,
+    });
+    if (!repaired.text) throw new Error(repaired.finishReason ?? 'empty_response');
+    return repaired.text;
+  }
+
+  private async repairHeadingFailures(args: {
+    model: string;
+    mergedConfig: Record<string, unknown>;
+    promptTemplate: string;
+    serializedBlocks: string;
+    brokenOutput: string;
+    meta: { sourceUrl?: string; fallbackTitle?: string };
+    headingFailures: HeadingTranslationFailure[];
+    sourceBlocks: TranslationBlock[];
+    replacements: Map<string, PreparedTermReplacement>;
+  }): Promise<string> {
+    const headingRepaired = await this.repairUntranslatedHeadingBlocks({
+      model: args.model,
+      mergedConfig: args.mergedConfig,
+      promptTemplate: args.promptTemplate,
+      serializedBlocks: args.serializedBlocks,
+      brokenOutput: args.brokenOutput,
+      meta: args.meta,
+      headingFailures: args.headingFailures,
+    });
+    const finalized = this.finalizeTranslatedBlocks({
+      translatedBlockOutput: headingRepaired,
+      sourceBlocks: args.sourceBlocks,
+      replacements: args.replacements,
+    });
+    if (finalized.ok) {
+      return finalized.text ?? '';
+    }
+    throw new Error(
+      finalized.headingFailures[0]
+        ? `untranslated_heading_block_${finalized.headingFailures[0].sourceBlock.id}`
+        : finalized.restoreErrors[0]
+          ?? finalized.rebuildErrors[0]
+          ?? 'translation_heading_repair_invalid'
+    );
+  }
+
+  private async repairUntranslatedHeadingBlocks(args: {
+    model: string;
+    mergedConfig: Record<string, unknown>;
+    promptTemplate: string;
+    serializedBlocks: string;
+    brokenOutput: string;
+    meta: { sourceUrl?: string; fallbackTitle?: string };
+    headingFailures: HeadingTranslationFailure[];
+  }): Promise<string> {
+    const parts = [args.promptTemplate.trim(), BLOCK_PROTOCOL_REPAIR_INSTRUCTIONS];
+    if (args.meta.fallbackTitle) parts.push(`原文标题：${args.meta.fallbackTitle}`);
+    if (args.meta.sourceUrl) parts.push(`原文链接：${args.meta.sourceUrl}`);
+    parts.push('');
+    parts.push('以下 HEADING block 仍然保留英文原文或基本未翻译。请重新输出完整合法的 BLOCK 结果，并重点修复这些标题：');
+    args.headingFailures.forEach((failure) => {
+      parts.push(`- BLOCK ${failure.sourceBlock.id}: 原文标题：${failure.sourceBlock.text}`);
+      parts.push(`  你上一次的错误译文：${failure.translatedText}`);
+    });
+    parts.push('');
+    parts.push('修复要求：');
+    parts.push('1. 上述 HEADING block 必须翻译成自然、简洁的中文标题。');
+    parts.push('2. 仍然必须输出完整的全部 block，不要只返回局部。');
+    parts.push('3. 保留全部 BLOCK 标记、BLOCK ID、IMAGE block 和术语占位符。');
     parts.push('');
     parts.push('原始待翻译正文（BLOCK 协议）：');
     parts.push(args.serializedBlocks);
