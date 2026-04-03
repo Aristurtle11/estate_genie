@@ -23,7 +23,7 @@ export interface ITranslatorService {
     config?: GenerationConfig;
   }): Promise<{ text: string; conversation: ChatHistory[] }>;
   startTitleGeneration(params: {
-    conversation: ChatHistory[];
+    articleText: string;
     sourceUrl?: string;
     fallbackTitle?: string;
     config?: GenerationConfig;
@@ -61,7 +61,7 @@ const DEFAULT_TRANSLATE_CONFIG: GenerationConfig = {
 };
 
 const DEFAULT_TITLE_CONFIG: GenerationConfig = {
-  maxOutputTokens: 65536,
+  maxOutputTokens: 256,
   // Gemini 3 使用 thinkingLevel 替代 thinkingBudget
   thinkingLevel: 'high',
 };
@@ -75,6 +75,8 @@ const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 const DEFAULT_TITLE_GEMINI_MODEL = 'gemini-3.1-pro-preview';
 const TERM_PLACEHOLDER_RE = /\[\[\[EG_TERM_\d{4}\]\]\]/g;
+const TITLE_HISTORY_HEAD_MESSAGES = 2;
+const TITLE_HISTORY_RECENT_MESSAGES = 4;
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
   'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
@@ -111,6 +113,28 @@ function buildPromptFromTemplate(
   if (meta.fallbackTitle) lines.push(`${fallbackTitleLabel}${meta.fallbackTitle}`);
   if (meta.sourceUrl) lines.push(`原文链接：${meta.sourceUrl}`);
   return lines.join('\n');
+}
+
+function buildTitleGenerationPrompt(
+  template: string,
+  articleText: string,
+  meta: { fallbackTitle?: string; sourceUrl?: string }
+) {
+  const lines = [buildPromptFromTemplate(template, meta, '原文标题（仅供参考）：')];
+  lines.push('');
+  lines.push('已翻译中文全文（请基于全文信息生成标题）：');
+  lines.push(articleText.trim());
+  return lines.join('\n');
+}
+
+function trimTitleHistory(history: ChatHistory[]): ChatHistory[] {
+  if (history.length <= TITLE_HISTORY_HEAD_MESSAGES + TITLE_HISTORY_RECENT_MESSAGES) {
+    return history;
+  }
+  return [
+    ...history.slice(0, TITLE_HISTORY_HEAD_MESSAGES),
+    ...history.slice(-TITLE_HISTORY_RECENT_MESSAGES),
+  ];
 }
 
 interface TermRestoreFailure {
@@ -766,7 +790,7 @@ export class TranslatorService implements ITranslatorService {
   }
 
   async startTitleGeneration(params: {
-    conversation: ChatHistory[];
+    articleText: string;
     sourceUrl?: string;
     fallbackTitle?: string;
     config?: GenerationConfig;
@@ -775,12 +799,12 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getTitleModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
     this.logModelUsage('startTitleGeneration', model, mergedConfig);
-    const chat = this.client.createChat({ model, history: params.conversation });
+    const chat = this.client.createChat({ model });
     const promptTemplate = await this.loadPrompt(TITLE_PROMPT_PATH);
-    const prompt = buildPromptFromTemplate(promptTemplate, {
+    const prompt = buildTitleGenerationPrompt(promptTemplate, params.articleText, {
       fallbackTitle: params.fallbackTitle,
       sourceUrl: params.sourceUrl,
-    }, '原文标题（仅供参考）：');
+    });
     const result = await chat.sendMessage({ message: prompt, config: mergedConfig });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
     return { title: result.text, history: result.history };
@@ -797,7 +821,7 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getTitleModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
     this.logModelUsage('regenerateTitle', model, mergedConfig);
-    const chat = this.client.createChat({ model, history: currentHistory });
+    const chat = this.client.createChat({ model, history: trimTitleHistory(currentHistory) });
     const promptTemplate = await this.loadPrompt(REGENERATE_TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, meta ?? {}, '原文标题（仅参考）：');
     const result = await chat.sendMessage({ message: prompt, config: mergedConfig });

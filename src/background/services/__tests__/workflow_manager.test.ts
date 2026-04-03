@@ -128,6 +128,21 @@ describe('WorkflowManager', () => {
     expect(ctx?.cachedImages).toEqual(beforeImages);
   });
 
+  it('passes translated text to first title generation instead of translation conversation', async () => {
+    const { manager, translator } = makeManager();
+
+    await manager.start(1, { sourceUrl: 'https://x', items });
+
+    expect(translator.startTitleGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        articleText: '译文',
+        sourceUrl: 'https://x',
+        fallbackTitle: '未命名',
+      })
+    );
+    expect(translator.startTitleGeneration.mock.calls[0]?.[0]).not.toHaveProperty('conversation');
+  });
+
   it('regenerateTitle marks title task working while request is pending', async () => {
     const { manager, translator, store } = makeManager();
     store.updateContext(1, {

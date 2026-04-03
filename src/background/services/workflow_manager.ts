@@ -250,19 +250,15 @@ export class WorkflowManager {
           ? translationResult
           : translationResult?.text ?? '';
       globalThis.console?.log?.('[workflow] === AFTER TRANSLATION (first 2000 chars) ===\n', translatedText.slice(0, 2000));
-      const conversation =
-        typeof translationResult === 'string'
-          ? []
-          : (translationResult?.conversation as any[]) ?? [];
       const { title, history } = await this.deps.translator.startTitleGeneration({
-        conversation,
+        articleText: translatedText,
         sourceUrl: ctx.sourceUrl,
         fallbackTitle,
       });
       this.deps.store.updateContext(tabId, {
         translation: { status: 'done', text: translatedText, updatedAt: new Date().toISOString() },
         titleTask: { status: 'done', text: title, updatedAt: new Date().toISOString() },
-        titleSession: { history, originalContentSample: markdown.slice(0, 500) },
+        titleSession: { history, originalContentSample: translatedText.slice(0, 500) },
         title,
       });
       this.markStep(tabId, 'preparing', 'done');

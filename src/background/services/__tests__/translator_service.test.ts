@@ -662,8 +662,11 @@ describe('TranslatorService', () => {
     expect(res.text).toBe('Ron Myers 在接受 Realtor.com 采访时表示，市场仍然相当疲软。');
   });
 
-  it('startTitleGeneration returns title and history', async () => {
-    const history: ChatHistory[] = [{ role: 'user', parts: [{ text: 'hi' }] }];
+  it('startTitleGeneration uses translated article as a single title seed input', async () => {
+    const history: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '标题' }] },
+    ];
     const sendMessage = vi.fn().mockResolvedValue({ text: '标题', history });
     const createChat = vi.fn().mockReturnValue({
       sendMessage,
@@ -674,18 +677,26 @@ describe('TranslatorService', () => {
     };
     const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
     mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
-    const res = await svc.startTitleGeneration({ conversation: history });
+    const res = await svc.startTitleGeneration({
+      articleText: '这是一篇完整中文译文。',
+      sourceUrl: 'https://example.com/story',
+      fallbackTitle: '原题',
+    });
     expect(res.title).toBe('标题');
     expect(res.history).toBe(history);
-    expect(createChat).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'gemini-3.1-pro-preview', history })
-    );
+    expect(createChat).toHaveBeenCalledWith({ model: 'gemini-3.1-pro-preview' });
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('TITLE_PROMPT') })
+      expect.objectContaining({
+        message: expect.stringContaining('TITLE_PROMPT'),
+        config: expect.objectContaining({ maxOutputTokens: 256 }),
+      })
     );
+    expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('这是一篇完整中文译文。');
+    expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('原文标题（仅供参考）：原题');
+    expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('原文链接：https://example.com/story');
   });
 
-  it('regenerateTitle uses existing history and returns new history', async () => {
+  it('regenerateTitle trims long title history before reuse', async () => {
     const newHistory: ChatHistory[] = [{ role: 'model', parts: [{ text: 'new' }] }];
     const sendMessage = vi.fn().mockResolvedValue({ text: '新标题', history: newHistory });
     const createChat = vi.fn().mockReturnValue({ sendMessage });
@@ -695,18 +706,38 @@ describe('TranslatorService', () => {
     };
     const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
     mockPromptFiles({ 'asset/title_regenerate_prompts.txt': 'TITLE_RETRY_PROMPT' });
-    const currentHistory: ChatHistory[] = [{ role: 'user', parts: [{ text: 'old' }] }];
+    const currentHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '标题 1' }] },
+      { role: 'user', parts: [{ text: 'retry 1' }] },
+      { role: 'model', parts: [{ text: '标题 2' }] },
+      { role: 'user', parts: [{ text: 'retry 2' }] },
+      { role: 'model', parts: [{ text: '标题 3' }] },
+      { role: 'user', parts: [{ text: 'retry 3' }] },
+      { role: 'model', parts: [{ text: '标题 4' }] },
+    ];
     const res = await svc.regenerateTitle(currentHistory, {
       sourceUrl: 'https://example.com',
       fallbackTitle: '原题',
     });
     expect(res.title).toBe('新标题');
     expect(res.history).toBe(newHistory);
-    expect(createChat).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'gemini-3.1-pro-preview', history: currentHistory })
-    );
+    expect(createChat).toHaveBeenCalledWith({
+      model: 'gemini-3.1-pro-preview',
+      history: [
+        { role: 'user', parts: [{ text: 'seed article' }] },
+        { role: 'model', parts: [{ text: '标题 1' }] },
+        { role: 'user', parts: [{ text: 'retry 2' }] },
+        { role: 'model', parts: [{ text: '标题 3' }] },
+        { role: 'user', parts: [{ text: 'retry 3' }] },
+        { role: 'model', parts: [{ text: '标题 4' }] },
+      ],
+    });
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('TITLE_RETRY_PROMPT') })
+      expect.objectContaining({
+        message: expect.stringContaining('TITLE_RETRY_PROMPT'),
+        config: expect.objectContaining({ maxOutputTokens: 256 }),
+      })
     );
   });
 });
