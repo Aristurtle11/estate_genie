@@ -93,7 +93,28 @@ export class WorkflowManager {
    */
   async regenerateTitle(tabId: number): Promise<WorkflowContext | null> {
     const ctx = this.deps.store.getContext(tabId);
-    if (!ctx?.titleSession?.history) return ctx ?? null;
+    if (!ctx) return null;
+    if (!ctx.titleSession?.history?.length) {
+      this.deps.store.updateContext(tabId, {
+        titleTask: {
+          status: 'error',
+          text: ctx.titleTask?.text ?? ctx.title ?? '',
+          updatedAt: new Date().toISOString(),
+          error: '需先完成标题生成后再重新生成标题',
+        },
+      });
+      this.broadcastContext(tabId);
+      return this.deps.store.getContext(tabId) ?? null;
+    }
+
+    this.deps.store.updateContext(tabId, {
+      titleTask: {
+        status: 'working',
+        text: ctx.titleTask?.text ?? ctx.title ?? '',
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    this.broadcastContext(tabId);
 
     try {
       const { title, history } = await this.deps.translator.regenerateTitle(ctx.titleSession.history, {
@@ -143,7 +164,12 @@ export class WorkflowManager {
           status: 'error',
           text: ctx.titleTask?.text ?? '',
           updatedAt: new Date().toISOString(),
-          error: err instanceof Error ? err.message : 'regenerate_failed',
+          error:
+            err instanceof Error && err.message === 'title_history_missing'
+              ? '需先完成标题生成后再重新生成标题'
+              : err instanceof Error
+                ? err.message
+                : 'regenerate_failed',
         },
       });
     }

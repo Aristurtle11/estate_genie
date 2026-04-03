@@ -112,6 +112,10 @@ describe('WorkflowManager', () => {
 
   it('regenerateTitle keeps step and images untouched', async () => {
     const { manager, translator, store } = makeManager();
+    translator.startTitleGeneration.mockResolvedValueOnce({
+      title: '新标题',
+      history: [{ role: 'user', parts: [{ text: 'seed' }] }],
+    });
     await manager.start(1, { sourceUrl: 'https://x', items });
     const beforeImages: ImageAsset[] = store.getContext(1)?.cachedImages ?? [];
     translator.regenerateTitle.mockResolvedValueOnce({ title: '新的标题', history: [{ role: 'user', parts: [{ text: 'hi' }] }] });
@@ -122,6 +126,87 @@ describe('WorkflowManager', () => {
     expect(ctx?.titleTask?.text).toBe('新的标题');
     expect(ctx?.workflow?.currentStep).toBe(beforeStep);
     expect(ctx?.cachedImages).toEqual(beforeImages);
+  });
+
+  it('regenerateTitle marks title task working while request is pending', async () => {
+    const { manager, translator, store } = makeManager();
+    store.updateContext(1, {
+      sourceUrl: 'https://x',
+      items,
+      counts: { paragraphs: 1, images: 2, headings: 1 },
+      cachedImages: [
+        { sequence: 1, url: 'http://a/img1.jpg', uploadStrategy: 'permanent' },
+        { sequence: 2, url: 'http://a/img2.jpg', uploadStrategy: 'buffer' },
+      ],
+      title: '当前标题',
+      titleTask: { status: 'done', text: '当前标题', updatedAt: '2026-04-01T00:00:00.000Z' },
+      titleSession: { history: [{ role: 'user', parts: [{ text: 'old' }] }], originalContentSample: 'sample' },
+      workflow: {
+        status: 'success',
+        currentStep: 'complete',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+          unknown: { status: 'pending' },
+        },
+      },
+    });
+
+    type ResolveTitleRequest = (value: {
+      title: string;
+      history: { role: 'user'; parts: { text: string }[] }[];
+    }) => void;
+    let resolveRequest!: ResolveTitleRequest;
+    translator.regenerateTitle.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      })
+    );
+
+    const pending = manager.regenerateTitle(1);
+
+    expect(store.getContext(1)?.titleTask?.status).toBe('working');
+    expect(store.getContext(1)?.titleTask?.text).toBe('当前标题');
+
+    resolveRequest({ title: '新的标题', history: [{ role: 'user', parts: [{ text: 'new' }] }] });
+    await pending;
+
+    expect(store.getContext(1)?.titleTask?.status).toBe('done');
+    expect(store.getContext(1)?.titleTask?.text).toBe('新的标题');
+  });
+
+  it('regenerateTitle surfaces missing title history instead of silently returning', async () => {
+    const { manager, store } = makeManager();
+    store.updateContext(1, {
+      sourceUrl: 'https://x',
+      items,
+      counts: { paragraphs: 1, images: 2, headings: 1 },
+      cachedImages: [],
+      title: '当前标题',
+      titleTask: { status: 'done', text: '当前标题', updatedAt: '2026-04-01T00:00:00.000Z' },
+      workflow: {
+        status: 'success',
+        currentStep: 'complete',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+          unknown: { status: 'pending' },
+        },
+      },
+    });
+
+    await manager.regenerateTitle(1);
+
+    expect(store.getContext(1)?.titleTask?.status).toBe('error');
+    expect(store.getContext(1)?.titleTask?.error).toBeTruthy();
   });
 
   it('excludes sponsor and business card images from translation markdown', async () => {
