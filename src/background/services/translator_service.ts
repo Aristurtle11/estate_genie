@@ -75,8 +75,12 @@ const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 const DEFAULT_TITLE_GEMINI_MODEL = 'gemini-3.1-pro-preview';
 const TERM_PLACEHOLDER_RE = /\[\[\[EG_TERM_\d{4}\]\]\]/g;
-const TITLE_HISTORY_HEAD_MESSAGES = 2;
-const TITLE_HISTORY_RECENT_MESSAGES = 4;
+const TITLE_OUTPUT_REPAIR_PROMPT = [
+  '上一条输出还混入了提示词里的说明词、草稿标签或英文释义，不是最终标题。',
+  '请继续基于同一篇文章，只输出 1 条自然、完整、可以直接发布的中文标题。',
+  '把说明词替换成文章里的具体对象和具体变化，例如把“某个变化”换成真实变化，把“利益点”换成税单、月供、持有成本等具体对象。',
+  '只输出最终标题这一行，不要输出 Draft、候选编号、引号、括号释义、方括号或其他说明文字。',
+].join('\n');
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
   'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
@@ -127,14 +131,104 @@ function buildTitleGenerationPrompt(
   return lines.join('\n');
 }
 
-function trimTitleHistory(history: ChatHistory[]): ChatHistory[] {
-  if (history.length <= TITLE_HISTORY_HEAD_MESSAGES + TITLE_HISTORY_RECENT_MESSAGES) {
-    return history;
+function stripTitleLineDecorations(line: string): string {
+  return line
+    .trim()
+    .replace(/^\s*(?:[-*•]+|\d+[.)])\s*/u, '')
+    .replace(/^\s*(?:draft|草稿|候选|标题|版本)\s*[A-Z0-9-]*\s*(?:[：:]|\s[-—])\*?\s*/iu, '')
+    .replace(/\s*[\(（]\s*\d+\s*(?:chars?|characters?|字|字符)\s*[\)）]\s*$/iu, '')
+    .replace(/\s*[\(（][A-Za-z][A-Za-z0-9/&'",.:;!?‘’\-\s]{2,}[\)）]\.?\s*$/u, '')
+    .replace(/[“”‘’"]/gu, '')
+    .replace(/^[`'*]+/u, '')
+    .replace(/[`'*]+$/u, '')
+    .trim();
+}
+
+function isMetaTitleLine(line: string): boolean {
+  return /^(?:普通|更吸引人|输出要求|任务目标|本次目标|硬约束|优先级|强化方向|参考句式|正向例子|正反例)[：:]/u.test(line);
+}
+
+function isPlaceholderTitleLine(line: string): boolean {
+  return /[\[\]]/.test(line) || /(某个变化|某个政策|某个州|利益点)/u.test(line);
+}
+
+function isPromptEchoTitleLine(line: string): boolean {
+  return /(买卖判断|买房或卖房的判断|替换思路标签|不是标题的一部分|已翻译中文全文|原文标题|参考思路)/u.test(line);
+}
+
+function shouldRepairTitle(rawText: string, title: string): boolean {
+  const trimmed = title.trim();
+  if (!trimmed) return true;
+  if (trimmed.length < 6) return true;
+  if (isMetaTitleLine(trimmed) || isPlaceholderTitleLine(trimmed) || isPromptEchoTitleLine(trimmed)) return true;
+  if (/[\(（][A-Za-z][A-Za-z0-9/&'",.:;!?‘’\-\s]{2,}[\)）]\.?\s*$/u.test(rawText)) return true;
+  return false;
+}
+
+function sanitizeGeneratedTitle(rawText: string): string {
+  const normalized = rawText
+    .replace(/\r/g, '\n')
+    .replace(/\*+\s*Draft\s*\d+\s*:\s*\*+/giu, '\n')
+    .replace(/\bDraft\s*\d+\s*:\s*/giu, '\n')
+    .trim();
+
+  const lines = normalized
+    .split('\n')
+    .map(stripTitleLineDecorations)
+    .filter(Boolean);
+
+  const scored = lines
+    .map((line, index) => {
+      let score = 0;
+      if (/[\u4e00-\u9fff]/u.test(line)) score += 3;
+      if (line.length >= 8 && line.length <= 50) score += 4;
+      else if (line.length <= 80) score += 1;
+      if (/(你|你的)/u.test(line)) score += 1;
+      if (/[，、？]/u.test(line)) score += 1;
+      if (isMetaTitleLine(line)) score -= 6;
+      if (isPlaceholderTitleLine(line)) score -= 6;
+      if (isPromptEchoTitleLine(line)) score -= 6;
+      return { line, score, index };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => (b.score - a.score) || (b.index - a.index));
+
+  if (scored.length > 0) {
+    return scored[0].line;
   }
-  return [
-    ...history.slice(0, TITLE_HISTORY_HEAD_MESSAGES),
-    ...history.slice(-TITLE_HISTORY_RECENT_MESSAGES),
-  ];
+
+  return stripTitleLineDecorations(normalized.split('\n').find(Boolean) ?? normalized);
+}
+
+function cloneHistoryEntry(entry: ChatHistory): ChatHistory {
+  return {
+    role: entry.role,
+    parts: entry.parts.map((part) => ({ text: part.text })),
+  };
+}
+
+function compactTitleHistory(
+  history: ChatHistory[],
+  latestTitleText?: string
+): ChatHistory[] {
+  if (!history.length && !latestTitleText) return [];
+
+  const seedMessage = history.find((entry) => entry.role === 'user');
+  const resolvedTitle =
+    latestTitleText?.trim()
+      ? { role: 'model' as const, parts: [{ text: latestTitleText.trim() }] }
+      : [...history].reverse().find((entry) => entry.role === 'model' && entry.parts.some((part) => part.text.trim()));
+
+  if (seedMessage && resolvedTitle) {
+    return [cloneHistoryEntry(seedMessage), cloneHistoryEntry(resolvedTitle)];
+  }
+  if (seedMessage) {
+    return [cloneHistoryEntry(seedMessage)];
+  }
+  if (resolvedTitle) {
+    return [cloneHistoryEntry(resolvedTitle)];
+  }
+  return [];
 }
 
 interface TermRestoreFailure {
@@ -169,6 +263,25 @@ export class TranslatorService implements ITranslatorService {
     const thinkingLevel =
       (config.thinkingConfig as { thinkingLevel?: string } | undefined)?.thinkingLevel ?? 'unknown';
     console.log(`[translator] ${stage} model=${model} thinkingLevel=${thinkingLevel}`);
+  }
+
+  private async requestTitleWithRepair(
+    chat: ReturnType<GeminiClient['createChat']>,
+    message: string,
+    config: Record<string, unknown>
+  ): Promise<{ title: string; history: ChatHistory[] }> {
+    let result = await chat.sendMessage({ message, config });
+    if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
+
+    let title = sanitizeGeneratedTitle(result.text);
+    if (!shouldRepairTitle(result.text, title)) {
+      return { title, history: result.history };
+    }
+
+    result = await chat.sendMessage({ message: TITLE_OUTPUT_REPAIR_PROMPT, config });
+    if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
+    title = sanitizeGeneratedTitle(result.text);
+    return { title, history: result.history };
   }
 
   private normalizeRealtorAttributions(sourceBlocks: TranslationBlock[], translatedMarkdown: string): string {
@@ -805,9 +918,8 @@ export class TranslatorService implements ITranslatorService {
       fallbackTitle: params.fallbackTitle,
       sourceUrl: params.sourceUrl,
     });
-    const result = await chat.sendMessage({ message: prompt, config: mergedConfig });
-    if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
-    return { title: result.text, history: result.history };
+    const result = await this.requestTitleWithRepair(chat, prompt, mergedConfig);
+    return { title: result.title, history: compactTitleHistory(result.history, result.title) };
   }
 
   async regenerateTitle(
@@ -821,12 +933,12 @@ export class TranslatorService implements ITranslatorService {
     const model = await this.getTitleModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
     this.logModelUsage('regenerateTitle', model, mergedConfig);
-    const chat = this.client.createChat({ model, history: trimTitleHistory(currentHistory) });
+    const compactHistory = compactTitleHistory(currentHistory);
+    const chat = this.client.createChat({ model, history: compactHistory });
     const promptTemplate = await this.loadPrompt(REGENERATE_TITLE_PROMPT_PATH);
     const prompt = buildPromptFromTemplate(promptTemplate, meta ?? {}, '原文标题（仅参考）：');
-    const result = await chat.sendMessage({ message: prompt, config: mergedConfig });
-    if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
-    return { title: result.text, history: result.history };
+    const result = await this.requestTitleWithRepair(chat, prompt, mergedConfig);
+    return { title: result.title, history: compactTitleHistory(compactHistory, result.title) };
   }
 }
 

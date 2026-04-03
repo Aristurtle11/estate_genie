@@ -683,7 +683,7 @@ describe('TranslatorService', () => {
       fallbackTitle: '原题',
     });
     expect(res.title).toBe('标题');
-    expect(res.history).toBe(history);
+    expect(res.history).toEqual(history);
     expect(createChat).toHaveBeenCalledWith({ model: 'gemini-3.1-pro-preview' });
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -696,9 +696,127 @@ describe('TranslatorService', () => {
     expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('原文链接：https://example.com/story');
   });
 
-  it('regenerateTitle trims long title history before reuse', async () => {
-    const newHistory: ChatHistory[] = [{ role: 'model', parts: [{ text: 'new' }] }];
-    const sendMessage = vi.fn().mockResolvedValue({ text: '新标题', history: newHistory });
+  it('startTitleGeneration sanitizes draft labels, quotes, and placeholder lines from model output', async () => {
+    const returnedHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed' }] },
+      {
+        role: 'model',
+        parts: [{
+          text: '"你的房子、税单、月供或持有成本，可能正被某个变化碰到"\n*Draft 6:* 美国房贷利率连涨5周，你接下来的买房更难了',
+        }],
+      },
+    ];
+    const sendMessage = vi.fn().mockResolvedValue({
+      text: '"你的房子、税单、月供或持有成本，可能正被某个变化碰到"\n*Draft 6:* 美国房贷利率连涨5周，你接下来的买房更难了',
+      history: returnedHistory,
+    });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
+
+    const res = await svc.startTitleGeneration({
+      articleText: '这是一篇完整中文译文。',
+      sourceUrl: 'https://example.com/story',
+      fallbackTitle: '原题',
+    });
+
+    expect(res.title).toBe('美国房贷利率连涨5周，你接下来的买房更难了');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '美国房贷利率连涨5周，你接下来的买房更难了' }] },
+    ]);
+  });
+
+  it('startTitleGeneration sanitizes alphabetic draft labels and trailing char counts', async () => {
+    const returnedHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed' }] },
+      {
+        role: 'model',
+        parts: [{
+          text: 'Draft B:* 美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？ (30 chars)',
+        }],
+      },
+    ];
+    const sendMessage = vi.fn().mockResolvedValue({
+      text: 'Draft B:* 美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？ (30 chars)',
+      history: returnedHistory,
+    });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
+
+    const res = await svc.startTitleGeneration({
+      articleText: '这是一篇完整中文译文。',
+      sourceUrl: 'https://example.com/story',
+      fallbackTitle: '原题',
+    });
+
+    expect(res.title).toBe('美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？' }] },
+    ]);
+  });
+
+  it('startTitleGeneration retries once when the first output is prompt echo garbage', async () => {
+    const secondHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '卖判断" (buying/selling decisions).' }] },
+      { role: 'user', parts: [{ text: 'repair' }] },
+      { role: 'model', parts: [{ text: '美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？' }] },
+    ];
+    const sendMessage = vi
+      .fn()
+      .mockResolvedValueOnce({
+        text: '卖判断" (buying/selling decisions).',
+        history: [
+          { role: 'user', parts: [{ text: 'seed' }] },
+          { role: 'model', parts: [{ text: '卖判断" (buying/selling decisions).' }] },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: '美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？',
+        history: secondHistory,
+      });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
+
+    const res = await svc.startTitleGeneration({
+      articleText: '这是一篇完整中文译文。',
+      sourceUrl: 'https://example.com/story',
+      fallbackTitle: '原题',
+    });
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1]?.[0]?.message).toContain('上一条输出还混入了提示词里的说明词');
+    expect(res.title).toBe('美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？' }] },
+    ]);
+  });
+
+  it('regenerateTitle only keeps the article seed and latest previous title', async () => {
+    const rawReturnedHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '标题 4' }] },
+      { role: 'user', parts: [{ text: 'retry prompt' }] },
+      { role: 'model', parts: [{ text: '新标题' }] },
+    ];
+    const sendMessage = vi.fn().mockResolvedValue({ text: '新标题', history: rawReturnedHistory });
     const createChat = vi.fn().mockReturnValue({ sendMessage });
     const client = {
       generateContent: vi.fn(),
@@ -721,15 +839,14 @@ describe('TranslatorService', () => {
       fallbackTitle: '原题',
     });
     expect(res.title).toBe('新标题');
-    expect(res.history).toBe(newHistory);
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '新标题' }] },
+    ]);
     expect(createChat).toHaveBeenCalledWith({
       model: 'gemini-3.1-pro-preview',
       history: [
         { role: 'user', parts: [{ text: 'seed article' }] },
-        { role: 'model', parts: [{ text: '标题 1' }] },
-        { role: 'user', parts: [{ text: 'retry 2' }] },
-        { role: 'model', parts: [{ text: '标题 3' }] },
-        { role: 'user', parts: [{ text: 'retry 3' }] },
         { role: 'model', parts: [{ text: '标题 4' }] },
       ],
     });
@@ -739,5 +856,93 @@ describe('TranslatorService', () => {
         config: expect.objectContaining({ maxOutputTokens: 1024 }),
       })
     );
+  });
+
+  it('regenerateTitle sanitizes markdown list markers and returns one clean title line', async () => {
+    const rawReturnedHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '标题 4' }] },
+      { role: 'user', parts: [{ text: 'retry prompt' }] },
+      { role: 'model', parts: [{ text: '  *  美国楼市又有新变化，你的贷款和持有成本可能先变  ' }] },
+    ];
+    const sendMessage = vi.fn().mockResolvedValue({
+      text: '  *  美国楼市又有新变化，你的贷款和持有成本可能先变  ',
+      history: rawReturnedHistory,
+    });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_regenerate_prompts.txt': 'TITLE_RETRY_PROMPT' });
+
+    const res = await svc.regenerateTitle(
+      [
+        { role: 'user', parts: [{ text: 'seed article' }] },
+        { role: 'model', parts: [{ text: '标题 4' }] },
+      ],
+      {
+        sourceUrl: 'https://example.com',
+        fallbackTitle: '原题',
+      }
+    );
+
+    expect(res.title).toBe('美国楼市又有新变化，你的贷款和持有成本可能先变');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '美国楼市又有新变化，你的贷款和持有成本可能先变' }] },
+    ]);
+  });
+
+  it('regenerateTitle retries once when the first output still echoes prompt fragments', async () => {
+    const sendMessage = vi
+      .fn()
+      .mockResolvedValueOnce({
+        text: '卖判断" (buying/selling decisions).',
+        history: [
+          { role: 'user', parts: [{ text: 'seed article' }] },
+          { role: 'model', parts: [{ text: '标题 4' }] },
+          { role: 'user', parts: [{ text: 'retry prompt' }] },
+          { role: 'model', parts: [{ text: '卖判断" (buying/selling decisions).' }] },
+        ],
+      })
+      .mockResolvedValueOnce({
+        text: '佛州真要动房产税了，你最先感受到的可能是税单',
+        history: [
+          { role: 'user', parts: [{ text: 'seed article' }] },
+          { role: 'model', parts: [{ text: '标题 4' }] },
+          { role: 'user', parts: [{ text: 'retry prompt' }] },
+          { role: 'model', parts: [{ text: '卖判断" (buying/selling decisions).' }] },
+          { role: 'user', parts: [{ text: 'repair prompt' }] },
+          { role: 'model', parts: [{ text: '佛州真要动房产税了，你最先感受到的可能是税单' }] },
+        ],
+      });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_regenerate_prompts.txt': 'TITLE_RETRY_PROMPT' });
+
+    const res = await svc.regenerateTitle(
+      [
+        { role: 'user', parts: [{ text: 'seed article' }] },
+        { role: 'model', parts: [{ text: '标题 4' }] },
+      ],
+      {
+        sourceUrl: 'https://example.com',
+        fallbackTitle: '原题',
+      }
+    );
+
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1]?.[0]?.message).toContain('上一条输出还混入了提示词里的说明词');
+    expect(res.title).toBe('佛州真要动房产税了，你最先感受到的可能是税单');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '佛州真要动房产税了，你最先感受到的可能是税单' }] },
+    ]);
   });
 });

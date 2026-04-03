@@ -17,13 +17,13 @@ describe('title prompt assets', () => {
     const titlePrompt = readAsset('title_prompts.txt');
     const regeneratePrompt = readAsset('title_regenerate_prompts.txt');
 
-    expect(titlePrompt).toContain('不要为了强调“美国”而生硬重复');
-    expect(titlePrompt).toContain('如果标题中已经出现佛州、奥兰多');
-    expect(titlePrompt).toContain('就不要再额外补“美国”');
+    expect(titlePrompt).toContain('这些信息已经足够传达美国背景');
+    expect(titlePrompt).toContain('佛州、奥兰多、得州、纽约、迈阿密');
+    expect(titlePrompt).toContain('美联储、美国房产税、美国楼市、美国按揭');
 
-    expect(regeneratePrompt).toContain('让中文读者自然感知这是美国相关报道');
-    expect(regeneratePrompt).toContain('不要为了强调“美国”而生硬重复');
-    expect(regeneratePrompt).toContain('如果标题中已经出现佛州、奥兰多');
+    expect(regeneratePrompt).toContain('这些信息已经足够传达美国背景');
+    expect(regeneratePrompt).toContain('佛州、奥兰多、得州、纽约、迈阿密');
+    expect(regeneratePrompt).toContain('美联储、美国房产税、美国楼市、美国按揭');
   });
 
   it('guides titles toward mature-audience-friendly web-native style', () => {
@@ -31,14 +31,18 @@ describe('title prompt assets', () => {
     const regeneratePrompt = readAsset('title_regenerate_prompts.txt');
 
     expect(titlePrompt).toContain('默认面向35岁以上读者');
-    expect(titlePrompt).toContain('优先突出利益、风险、变化、影响');
-    expect(titlePrompt).toContain('少用传统媒体腔');
-    expect(titlePrompt).toContain('不要使用过度年轻化的网络黑话');
+    expect(titlePrompt).toContain('像熟人提醒一句要紧事');
+    expect(titlePrompt).toContain('你的房子、你的税单、你的月供');
+    expect(titlePrompt).toContain('优先用第二人称“你 / 你的”');
+    expect(titlePrompt).toContain('要不要继续持有、要不要买房、要不要卖房');
+    expect(titlePrompt).not.toContain('买卖判断');
 
     expect(regeneratePrompt).toContain('默认面向35岁以上读者');
-    expect(regeneratePrompt).toContain('优先突出利益、风险、变化、影响');
-    expect(regeneratePrompt).toContain('少用传统媒体腔');
-    expect(regeneratePrompt).toContain('不要使用过度年轻化的网络黑话');
+    expect(regeneratePrompt).toContain('新标题要比上一版更像熟人提醒');
+    expect(regeneratePrompt).toContain('优先使用“你 / 你的”');
+    expect(regeneratePrompt).toContain('上一版标题');
+    expect(regeneratePrompt).toContain('你要不要继续持有、你要不要买房、你要不要卖房');
+    expect(regeneratePrompt).not.toContain('买卖判断');
   });
 
   it('requires first-pass titles to have web-native appeal and regenerated titles to push it further', () => {
@@ -46,29 +50,44 @@ describe('title prompt assets', () => {
     const regeneratePrompt = readAsset('title_regenerate_prompts.txt');
 
     expect(titlePrompt).toContain('第一版标题就要有明确的网感和点开欲');
-    expect(titlePrompt).toContain('更像“把这篇最值得点开的那一点转述给朋友”');
+    expect(titlePrompt).toContain('这件事好像和我有关');
+    expect(titlePrompt).toContain('为什么会轮到自己');
+    expect(titlePrompt).toContain('优先使用第二人称');
+    expect(titlePrompt).toContain('标题像一句提醒，不像一条播报');
 
-    expect(regeneratePrompt).toContain('这次不是简单换个说法');
-    expect(regeneratePrompt).toContain('不要只做同义改写');
-    expect(regeneratePrompt).toContain('先在心里比较至少 3 个候选标题');
+    expect(regeneratePrompt).toContain('这次不是重写一遍');
+    expect(regeneratePrompt).toContain('比上一版更具网感');
+    expect(regeneratePrompt).toContain('比上一版更容易让读者觉得这事和自己有关');
+    expect(regeneratePrompt).toContain('不能只是换几个近义词');
+    expect(regeneratePrompt).toContain('先在心里比较至少3个候选标题');
   });
 
   it('describes low-ambiguity standards and examples for middle-aged readers', () => {
     const titlePrompt = readAsset('title_prompts.txt');
     const regeneratePrompt = readAsset('title_regenerate_prompts.txt');
 
-    expect(titlePrompt).toContain('让读者在3秒内看懂');
-    expect(titlePrompt).toContain('对象 + 变化 + 后果');
-    expect(titlePrompt).toContain('像熟人提醒');
-    expect(titlePrompt).toContain('如果一句话里没有具体对象或具体后果，优先重写');
-    expect(titlePrompt).toContain('差：美国多州推进房产税改革观察');
-    expect(titlePrompt).toContain('好：13州都在动房产税，真正扛压的是地方房主');
+    expect(titlePrompt).toContain('让读者在很短时间里冒出一个念头');
+    expect(titlePrompt).toContain('让读者想知道到底发生了什么');
+    expect(titlePrompt).toContain('你的房子、你的税单、你的月供、你的持有成本');
+    expect(titlePrompt).toContain('你的[房子/税单/月供/持有成本]，可能正被[某个变化]碰到');
+    expect(titlePrompt).toContain('[看似在讲某个政策/某个州]，真正会动到的是你的[利益点]');
+    expect(titlePrompt).toContain('[]` 只是替换思路标签');
+    expect(titlePrompt).toContain('普通：美国多州推进房产税改革观察');
+    expect(titlePrompt).toContain('更吸引人：13州都在动房产税，这会不会慢慢传到你的税单上');
+    expect(titlePrompt).toContain('不是标题的一部分');
+    expect(titlePrompt).toContain('把提示词里的说明词换成文章中的具体信息');
+    expect(titlePrompt).not.toContain('*Draft');
 
-    expect(regeneratePrompt).toContain('比上一版更具体');
-    expect(regeneratePrompt).toContain('比上一版更像人话');
-    expect(regeneratePrompt).toContain('不允许只换同义词');
+    expect(regeneratePrompt).toContain('上一版标题已经在对话 history 里');
+    expect(regeneratePrompt).toContain('比上一版更像熟人提醒');
+    expect(regeneratePrompt).toContain('优先把变化落到“你的房子、你的税单、你的月供');
+    expect(regeneratePrompt).toContain('新标题必须和上一版形成明显差异');
+    expect(regeneratePrompt).toContain('先写你的某项利益点，再写正在发生的变化');
+    expect(regeneratePrompt).toContain('[]` 只是替换思路标签');
     expect(regeneratePrompt).toContain('差：FHFA新规解读');
-    expect(regeneratePrompt).toContain('好：FHFA新规要来了，美国房贷成本可能先变');
+    expect(regeneratePrompt).toContain('好：FHFA新规要来了，你的房贷成本会不会先变');
+    expect(regeneratePrompt).toContain('不是标题的一部分');
+    expect(regeneratePrompt).toContain('把提示词里的说明词换成文章中的具体信息');
   });
 
   it('organizes prompts into clear sections instead of a flat rule list', () => {
@@ -78,22 +97,22 @@ describe('title prompt assets', () => {
     expect(titlePrompt).toContain('【任务目标】');
     expect(titlePrompt).toContain('【硬约束】');
     expect(titlePrompt).toContain('【优先级】');
-    expect(titlePrompt).toContain('【参考句式】');
-    expect(titlePrompt).toContain('【正反例】');
+    expect(titlePrompt).toContain('【参考思路】');
+    expect(titlePrompt).toContain('【正向例子】');
     expect(titlePrompt).toContain('【输出要求】');
     expect(titlePrompt.indexOf('【任务目标】')).toBeLessThan(titlePrompt.indexOf('【硬约束】'));
     expect(titlePrompt.indexOf('【硬约束】')).toBeLessThan(titlePrompt.indexOf('【优先级】'));
-    expect(titlePrompt.indexOf('【优先级】')).toBeLessThan(titlePrompt.indexOf('【参考句式】'));
-    expect(titlePrompt.indexOf('【参考句式】')).toBeLessThan(titlePrompt.indexOf('【正反例】'));
+    expect(titlePrompt.indexOf('【优先级】')).toBeLessThan(titlePrompt.indexOf('【参考思路】'));
+    expect(titlePrompt.indexOf('【参考思路】')).toBeLessThan(titlePrompt.indexOf('【正向例子】'));
 
     expect(regeneratePrompt).toContain('【本次目标】');
     expect(regeneratePrompt).toContain('【硬约束】');
     expect(regeneratePrompt).toContain('【强化方向】');
-    expect(regeneratePrompt).toContain('【参考句式】');
+    expect(regeneratePrompt).toContain('【参考思路】');
     expect(regeneratePrompt).toContain('【正反例】');
     expect(regeneratePrompt).toContain('【输出要求】');
     expect(regeneratePrompt.indexOf('【本次目标】')).toBeLessThan(regeneratePrompt.indexOf('【硬约束】'));
     expect(regeneratePrompt.indexOf('【硬约束】')).toBeLessThan(regeneratePrompt.indexOf('【强化方向】'));
-    expect(regeneratePrompt.indexOf('【强化方向】')).toBeLessThan(regeneratePrompt.indexOf('【参考句式】'));
+    expect(regeneratePrompt.indexOf('【强化方向】')).toBeLessThan(regeneratePrompt.indexOf('【参考思路】'));
   });
 });
