@@ -126,7 +126,7 @@ function extractFromNextData(document: Document, pageUrl: string): ArticleItem[]
           alt,
           caption,
           credit,
-          uploadStrategy: imgSeq === 2 ? 'permanent' : 'buffer',
+          uploadStrategy: 'buffer',
         });
         break;
       }
@@ -195,6 +195,24 @@ function isSponsorLikeImage(img: Element, main: Element): boolean {
   return false;
 }
 
+function assignCoverUploadStrategy(items: ArticleItem[], preferredCoverUrl?: string | null) {
+  const images = items.filter((item): item is ImageItem => item.kind === 'image');
+  if (!images.length) return;
+
+  images.forEach((img) => {
+    img.uploadStrategy = 'buffer';
+  });
+
+  const preferredBase = preferredCoverUrl ? basename(preferredCoverUrl) : '';
+  const cover =
+    (preferredBase ? images.find((img) => basename(img.url) === preferredBase) : undefined) ||
+    images[0];
+
+  if (cover) {
+    cover.uploadStrategy = 'permanent';
+  }
+}
+
 export function extract(document: Document, url: string): ArticleItem[] {
   // 1) 优先使用 NEXT 数据；如果已拿到正文块，就只补缺图片和必要标题
   const nextItems = extractFromNextData(document, url) ?? [];
@@ -256,26 +274,26 @@ export function extract(document: Document, url: string): ArticleItem[] {
       }
     }
 
-    // Subheadings within article
-    const subHeadings = Array.from(main.querySelectorAll('h2, h3'));
-    subHeadings.forEach((h) => {
-      const text = h.textContent?.trim();
-      if (!text) return;
-      const level: HeadingItem['level'] = h.tagName.toLowerCase() === 'h2' ? 3 : 4;
-      const key = `${level}:${text}`;
-      if (seenHeading.has(key)) return;
-      seenHeading.add(key);
-      items.push({ kind: 'heading', level, text });
-    });
+    let fallbackParagraphIdx = 0;
+    const contentNodes = Array.from(main.querySelectorAll('h2, h3, .core-paragraph'));
+    contentNodes.forEach((node) => {
+      if (node.matches('h2, h3')) {
+        const text = node.textContent?.trim();
+        if (!text) return;
+        const level: HeadingItem['level'] = node.tagName.toLowerCase() === 'h2' ? 3 : 4;
+        const key = `${level}:${text}`;
+        if (seenHeading.has(key)) return;
+        seenHeading.add(key);
+        items.push({ kind: 'heading', level, text });
+        return;
+      }
 
-    // Paragraphs
-    const paragraphs = Array.from(main.querySelectorAll('.core-paragraph'));
-    paragraphs.forEach((p, idx) => {
-      const text = p.textContent?.trim();
+      const text = node.textContent?.trim();
       if (!text) return;
       if (seenParagraph.has(text)) return;
       seenParagraph.add(text);
-      items.push({ kind: 'paragraph', text, index: idx });
+      fallbackParagraphIdx += 1;
+      items.push({ kind: 'paragraph', text, index: fallbackParagraphIdx });
     });
   } else {
     // NEXT 已有正文，标题已在 editorBlocks，DOM h1 不再额外插入
@@ -338,6 +356,8 @@ export function extract(document: Document, url: string): ArticleItem[] {
       uploadStrategy: 'buffer',
     } as ImageItem);
   });
+
+  assignCoverUploadStrategy(items, heroSrc);
 
   return injectSponsorAndCard(items);
 }

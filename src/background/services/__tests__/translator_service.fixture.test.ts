@@ -89,7 +89,7 @@ const serializeOutOfOrderTranslation = (markdown: string) => {
 
 describe('TranslatorService fixture integration', () => {
   it('keeps headings embedded in original positions for extracted fixture article', async () => {
-    const dom = loadFixture('test.html');
+    const dom = loadFixture('Test.html');
     const items = extract(dom.window.document, dom.window.location.href);
     const markdown = itemsToMarkdown(items);
     const sourceBlocks = markdownToTranslationBlocks(markdown);
