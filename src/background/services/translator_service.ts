@@ -73,6 +73,7 @@ const REGENERATE_TITLE_PROMPT_PATH = 'asset/title_regenerate_prompts.txt';
 const cachedPrompts = new Map<string, string>();
 const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
+const DEFAULT_TITLE_GEMINI_MODEL = 'gemini-3.1-pro-preview';
 const TERM_PLACEHOLDER_RE = /\[\[\[EG_TERM_\d{4}\]\]\]/g;
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
@@ -217,6 +218,10 @@ export class TranslatorService implements ITranslatorService {
     const configuredModel = s.geminiModel?.trim();
     if (!configuredModel) return DEFAULT_GEMINI_MODEL;
     return LEGACY_MODEL_MAP[configuredModel] ?? configuredModel;
+  }
+
+  private async getTitleModel(): Promise<string> {
+    return LEGACY_MODEL_MAP[DEFAULT_TITLE_GEMINI_MODEL] ?? DEFAULT_TITLE_GEMINI_MODEL;
   }
 
   /**
@@ -767,7 +772,7 @@ export class TranslatorService implements ITranslatorService {
     config?: GenerationConfig;
   }): Promise<{ title: string; history: ChatHistory[] }> {
     await this.ensureApiKey();
-    const model = await this.getModel();
+    const model = await this.getTitleModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, params.config, model);
     this.logModelUsage('startTitleGeneration', model, mergedConfig);
     const chat = this.client.createChat({ model, history: params.conversation });
@@ -789,7 +794,7 @@ export class TranslatorService implements ITranslatorService {
       throw new Error('title_history_missing');
     }
     await this.ensureApiKey();
-    const model = await this.getModel();
+    const model = await this.getTitleModel();
     const mergedConfig = this.mergeConfig(DEFAULT_TITLE_CONFIG, meta?.config, model);
     this.logModelUsage('regenerateTitle', model, mergedConfig);
     const chat = this.client.createChat({ model, history: currentHistory });

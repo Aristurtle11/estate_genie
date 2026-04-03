@@ -665,17 +665,21 @@ describe('TranslatorService', () => {
   it('startTitleGeneration returns title and history', async () => {
     const history: ChatHistory[] = [{ role: 'user', parts: [{ text: 'hi' }] }];
     const sendMessage = vi.fn().mockResolvedValue({ text: '标题', history });
+    const createChat = vi.fn().mockReturnValue({
+      sendMessage,
+    });
     const client = {
       generateContent: vi.fn(),
-      createChat: vi.fn().mockReturnValue({
-        sendMessage,
-      }),
+      createChat,
     };
-    const svc = new TranslatorService(client, mockSettings());
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
     mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
     const res = await svc.startTitleGeneration({ conversation: history });
     expect(res.title).toBe('标题');
     expect(res.history).toBe(history);
+    expect(createChat).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gemini-3.1-pro-preview', history })
+    );
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('TITLE_PROMPT') })
     );
@@ -684,18 +688,23 @@ describe('TranslatorService', () => {
   it('regenerateTitle uses existing history and returns new history', async () => {
     const newHistory: ChatHistory[] = [{ role: 'model', parts: [{ text: 'new' }] }];
     const sendMessage = vi.fn().mockResolvedValue({ text: '新标题', history: newHistory });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
     const client = {
       generateContent: vi.fn(),
-      createChat: vi.fn().mockReturnValue({ sendMessage }),
+      createChat,
     };
-    const svc = new TranslatorService(client, mockSettings());
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
     mockPromptFiles({ 'asset/title_regenerate_prompts.txt': 'TITLE_RETRY_PROMPT' });
-    const res = await svc.regenerateTitle([{ role: 'user', parts: [{ text: 'old' }] }], {
+    const currentHistory: ChatHistory[] = [{ role: 'user', parts: [{ text: 'old' }] }];
+    const res = await svc.regenerateTitle(currentHistory, {
       sourceUrl: 'https://example.com',
       fallbackTitle: '原题',
     });
     expect(res.title).toBe('新标题');
     expect(res.history).toBe(newHistory);
+    expect(createChat).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gemini-3.1-pro-preview', history: currentHistory })
+    );
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ message: expect.stringContaining('TITLE_RETRY_PROMPT') })
     );
