@@ -61,7 +61,7 @@ const DEFAULT_TRANSLATE_CONFIG: GenerationConfig = {
 };
 
 const DEFAULT_TITLE_CONFIG: GenerationConfig = {
-  maxOutputTokens: 256,
+  maxOutputTokens: 1024,
   // Gemini 3 使用 thinkingLevel 替代 thinkingBudget
   thinkingLevel: 'high',
 };

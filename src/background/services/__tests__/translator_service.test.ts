@@ -688,7 +688,7 @@ describe('TranslatorService', () => {
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining('TITLE_PROMPT'),
-        config: expect.objectContaining({ maxOutputTokens: 256 }),
+        config: expect.objectContaining({ maxOutputTokens: 1024 }),
       })
     );
     expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('这是一篇完整中文译文。');
@@ -736,7 +736,7 @@ describe('TranslatorService', () => {
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining('TITLE_RETRY_PROMPT'),
-        config: expect.objectContaining({ maxOutputTokens: 256 }),
+        config: expect.objectContaining({ maxOutputTokens: 1024 }),
       })
     );
   });
