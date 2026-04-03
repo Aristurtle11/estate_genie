@@ -11,8 +11,10 @@ npm run build
 
 - 需要 Node 20+；未用 nvm 也可，确保本机版本满足。
 - 静态资源放 `public/asset/*`，构建自动出现在 `dist/asset/*`。
-- 配置与规范详见 `docs/`（ARCHITECTURE / DATA_MODELS / INTERFACE_SPECS / REFACTOR_PLAN）。
-- 规划文档：中文高层执行版在 `docs/PROJECT_PLAN.zh.md`，英文详细方案在 `docs/REFACTOR_PLAN.md`，两者一致互补。
+- 新的 AI session 请先看 `AGENTS.md`。
+- 当前维护中的内部文档只保留 `AGENTS.md`、`docs/SYSTEM_OVERVIEW.md` 和 `wechat-proxy/README.md`。
+- 外部 API 参考只保留在 `docs/reference/README.md` 里的官方链接，不再保存本地镜像。
+- 当文档与代码冲突时，以 `src/` 下实现为准。
 
 ## wechat-proxy 用法（微信云托管代理）
 
