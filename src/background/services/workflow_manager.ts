@@ -7,6 +7,7 @@ import type { ImageCache } from '@/background/services/image_cache';
 import { MessageType } from '@/types/messages';
 import {
   type ArticleItem,
+  type ChatHistory,
   type GeneratedTitleEntry,
   type WorkflowContext,
   type WorkflowStep,
@@ -35,6 +36,60 @@ const STEP_ORDER: WorkflowStep[] = [
 
 export class WorkflowManager {
   constructor(private readonly deps: WorkflowDeps) { }
+
+  private cloneHistoryEntry(entry: ChatHistory): ChatHistory {
+    return {
+      role: entry.role,
+      parts: entry.parts.map((part) => ({ text: part.text })),
+    };
+  }
+
+  private buildSelectedTitleHistory(
+    history: ChatHistory[] | undefined,
+    selectedTitle: string
+  ): ChatHistory[] | undefined {
+    if (!history?.length) return history;
+    const seedMessage = history.find((entry) => entry.role === 'user');
+    if (!seedMessage) return history;
+    return [
+      this.cloneHistoryEntry(seedMessage),
+      { role: 'model', parts: [{ text: selectedTitle }] },
+    ];
+  }
+
+  private buildDraftArticleWithTitle(
+    article: NonNullable<NonNullable<WorkflowContext['wechatDraft']>['payload']['articles']>[number],
+    title: string
+  ) {
+    return {
+      ...article,
+      title,
+      digest: article.digest,
+      content: article.content,
+      thumb_media_id: article.thumb_media_id,
+      content_source_url: article.content_source_url,
+      need_open_comment: article.need_open_comment,
+      only_fans_can_comment: article.only_fans_can_comment,
+    } as any;
+  }
+
+  private async syncDraftTitle(tabId: number, title: string): Promise<boolean> {
+    const ctx = this.deps.store.getContext(tabId);
+    const draft = ctx?.wechatDraft;
+    const draftId = draft?.media_id;
+    const article = draft?.payload?.articles?.[0];
+    if (!draft || !draftId || !article) return false;
+
+    const updatedArticle = this.buildDraftArticleWithTitle(article, title);
+    await this.deps.wechat.updateDraftTitle(draftId, 0, updatedArticle);
+    this.deps.store.updateContext(tabId, {
+      wechatDraft: {
+        ...draft,
+        payload: { ...draft.payload, articles: [updatedArticle] },
+      },
+    });
+    return true;
+  }
 
   private buildGeneratedTitles(
     ctx: WorkflowContext,
@@ -151,32 +206,15 @@ export class WorkflowManager {
           updatedAt,
         },
         generatedTitles: nextGeneratedTitles,
+        activeGeneratedTitleIndex: nextGeneratedTitles.length - 1,
         titleSession: { ...ctx.titleSession, history },
       });
       this.broadcastContext(tabId);
 
       // 若已有草稿，尝试同步更新草稿标题
-      const draftId = ctx.wechatDraft?.media_id;
-      if (draftId && ctx.wechatDraft?.payload?.articles?.length) {
-        const article = ctx.wechatDraft.payload.articles[0];
-        const updatedArticle = {
-          ...article,
-          title,
-          digest: article.digest,
-          content: article.content,
-          thumb_media_id: article.thumb_media_id,
-          content_source_url: article.content_source_url,
-          need_open_comment: article.need_open_comment,
-          only_fans_can_comment: article.only_fans_can_comment,
-        } as any;
+      if (ctx.wechatDraft?.media_id && ctx.wechatDraft?.payload?.articles?.length) {
         try {
-          await this.deps.wechat.updateDraftTitle(draftId, 0, updatedArticle);
-          this.deps.store.updateContext(tabId, {
-            wechatDraft: {
-              ...ctx.wechatDraft,
-              payload: { ...ctx.wechatDraft.payload, articles: [updatedArticle] },
-            },
-          });
+          await this.syncDraftTitle(tabId, title);
         } catch (err) {
           globalThis.console?.error?.('[workflow] draft update failed', err);
           // 保持本地标题更新，但不改变草稿状态；错误将通过 broadcast 告知 UI
@@ -197,6 +235,53 @@ export class WorkflowManager {
         },
       });
     }
+    this.broadcastContext(tabId);
+    return this.deps.store.getContext(tabId) ?? null;
+  }
+
+  async selectGeneratedTitle(tabId: number, index: number): Promise<WorkflowContext | null> {
+    const ctx = this.deps.store.getContext(tabId);
+    if (!ctx) return null;
+
+    const generatedTitles = ctx.generatedTitles?.length
+      ? ctx.generatedTitles
+      : (ctx.titleTask?.text ?? ctx.title)
+        ? [{
+          text: ctx.titleTask?.text ?? ctx.title ?? '',
+          createdAt: ctx.titleTask?.updatedAt ?? ctx.capturedAt ?? new Date().toISOString(),
+          source: 'initial' as const,
+        }]
+        : [];
+    const selected = generatedTitles[index];
+    if (!selected) return null;
+
+    const updatedAt = new Date().toISOString();
+    this.deps.store.updateContext(tabId, {
+      title: selected.text,
+      titleTask: {
+        status: 'done',
+        text: selected.text,
+        updatedAt,
+      },
+      activeGeneratedTitleIndex: index,
+      titleSession: ctx.titleSession
+        ? {
+          ...ctx.titleSession,
+          history: this.buildSelectedTitleHistory(ctx.titleSession.history, selected.text) ?? ctx.titleSession.history,
+        }
+        : undefined,
+    });
+    this.broadcastContext(tabId);
+
+    const refreshedCtx = this.deps.store.getContext(tabId);
+    if (refreshedCtx?.wechatDraft?.media_id && refreshedCtx?.wechatDraft?.payload?.articles?.length) {
+      try {
+        await this.syncDraftTitle(tabId, selected.text);
+      } catch (err) {
+        globalThis.console?.error?.('[workflow] draft title switch failed', err);
+      }
+    }
+
     this.broadcastContext(tabId);
     return this.deps.store.getContext(tabId) ?? null;
   }
@@ -328,6 +413,7 @@ export class WorkflowManager {
         translation: { status: 'done', text: translatedText, updatedAt: new Date().toISOString() },
         titleTask: { status: 'done', text: title, updatedAt: titleUpdatedAt },
         generatedTitles: [{ text: title, createdAt: titleUpdatedAt, source: 'initial' }],
+        activeGeneratedTitleIndex: 0,
         titleSession: { history, originalContentSample: translatedText.slice(0, 500) },
         title,
       });

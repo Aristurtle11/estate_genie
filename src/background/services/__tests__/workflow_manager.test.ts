@@ -313,6 +313,86 @@ describe('WorkflowManager', () => {
     await pending;
   });
 
+  it('selects a previous title as current and syncs it to the draft', async () => {
+    const { manager, wechat, store, broadcast } = makeManager();
+    store.updateContext(1, {
+      sourceUrl: 'https://x',
+      items,
+      counts: { paragraphs: 1, images: 2, headings: 1 },
+      cachedImages: [
+        { sequence: 1, url: 'http://a/img1.jpg', uploadStrategy: 'permanent' },
+        { sequence: 2, url: 'http://a/img2.jpg', uploadStrategy: 'buffer' },
+      ],
+      title: '第三个标题',
+      generatedTitles: [
+        { text: '第一个标题', createdAt: '2026-04-01T00:00:00.000Z', source: 'initial' },
+        { text: '第二个标题', createdAt: '2026-04-01T00:01:00.000Z', source: 'regenerated' },
+        { text: '第三个标题', createdAt: '2026-04-01T00:02:00.000Z', source: 'regenerated' },
+      ],
+      activeGeneratedTitleIndex: 2,
+      titleTask: { status: 'done', text: '第三个标题', updatedAt: '2026-04-01T00:02:00.000Z' },
+      titleSession: {
+        history: [
+          { role: 'user', parts: [{ text: 'seed text' }] },
+          { role: 'model', parts: [{ text: '第三个标题' }] },
+        ],
+        originalContentSample: 'sample',
+      },
+      wechatDraft: {
+        media_id: 'draft-1',
+        payload: {
+          articles: [{
+            title: '第三个标题',
+            content: '<p>content</p>',
+            digest: 'digest',
+            thumb_media_id: 'thumb-1',
+            content_source_url: 'https://x',
+            need_open_comment: 1,
+            only_fans_can_comment: 0,
+          }],
+        },
+      },
+      workflow: {
+        status: 'success',
+        currentStep: 'complete',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+          unknown: { status: 'pending' },
+        },
+      },
+    });
+
+    await manager.selectGeneratedTitle(1, 0);
+
+    const ctx = store.getContext(1);
+    expect(ctx?.title).toBe('第一个标题');
+    expect(ctx?.titleTask?.text).toBe('第一个标题');
+    expect(ctx?.activeGeneratedTitleIndex).toBe(0);
+    expect(ctx?.titleSession?.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed text' }] },
+      { role: 'model', parts: [{ text: '第一个标题' }] },
+    ]);
+    expect(wechat.updateDraftTitle).toHaveBeenCalledWith(
+      'draft-1',
+      0,
+      expect.objectContaining({ title: '第一个标题' })
+    );
+    expect(broadcast).toHaveBeenCalledWith(
+      MessageType.ContentUpdated,
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          title: '第一个标题',
+          activeGeneratedTitleIndex: 0,
+        }),
+      })
+    );
+  });
+
   it('regenerateTitle surfaces missing title history instead of silently returning', async () => {
     const { manager, store } = makeManager();
     store.updateContext(1, {

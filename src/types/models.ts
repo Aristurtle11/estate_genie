@@ -113,6 +113,7 @@ export interface WorkflowContext {
     error?: string;
   };
   generatedTitles?: GeneratedTitleEntry[];
+  activeGeneratedTitleIndex?: number;
   titleSession?: {
     history: ChatHistory[];
     originalContentSample: string;
@@ -231,6 +232,7 @@ export interface HistoryEntry {
   images: Partial<ImageAsset>[];
   titleTask?: { status: string; text: string; updatedAt?: string; error?: string; warning?: string };
   generatedTitles?: GeneratedTitleEntry[];
+  activeGeneratedTitleIndex?: number;
   translation?: { status: string; text: string; updatedAt?: string; error?: string };
   formatted?: { html: string; markdown: string | null; updatedAt?: string };
 }

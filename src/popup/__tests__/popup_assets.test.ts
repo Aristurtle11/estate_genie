@@ -20,7 +20,7 @@ describe('popup assets wiring', () => {
 
     expect(popupHtml).toContain('id="title-list"');
     expect(popupHtml).not.toContain('id="title-input"');
-    expect(popupHtml).toContain('当前使用最后一次生成的标题');
+    expect(popupHtml).toContain('当前使用的标题');
     expect(popupHtml).toContain('id="step-elapsed"');
     expect(popupHtml).toContain('section-meta');
   });

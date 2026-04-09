@@ -209,6 +209,16 @@ export function createController(deps: ControllerDeps): Controller {
       if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
       return { ok: true };
     },
+    [MessageType.SelectGeneratedTitle]: async (payload, { sender, deps }) => {
+      const req = payload as { tabId?: number; index: number };
+      const tabId = req.tabId ?? sender.tab?.id;
+      if (!tabId) return { ok: false, error: 'tab_missing' };
+      const updated = await deps.workflow.selectGeneratedTitle(tabId, req.index);
+      if (!updated) return { ok: false, error: 'title_not_found' };
+      const ctx = deps.store.getContext(tabId);
+      if (ctx) broadcast(MessageType.ContentUpdated, { payload: ctx });
+      return { ok: true };
+    },
   };
 
   const handleMessage = async (

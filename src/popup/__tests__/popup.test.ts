@@ -266,7 +266,7 @@ describe('popup data flow', () => {
     resolveRunExtraction({ ok: true });
   });
 
-  it('renders generated titles in order and lets each one be copied', async () => {
+  it('renders generated titles with wrapped text, supports copy, and lets one be set as current', async () => {
     const portListeners: Array<(msg: unknown) => void> = [];
     const port = {
       name: 'wash-articles',
@@ -302,13 +302,14 @@ describe('popup data flow', () => {
       items: [],
       counts: { paragraphs: 2, images: 1, headings: 0 },
       cachedImages: [],
-      title: '第三个标题',
-      titleTask: { status: 'done', text: '第三个标题', updatedAt: '2026-04-09T00:00:00.000Z' },
+      title: '第二个标题',
+      titleTask: { status: 'done', text: '第二个标题', updatedAt: '2026-04-09T00:00:00.000Z' },
       generatedTitles: [
-        { text: '第一个标题', createdAt: '2026-04-09T00:00:00.000Z', source: 'initial' },
+        { text: '第一个标题很长很长，需要在卡片里完整换行显示，不能被截断', createdAt: '2026-04-09T00:00:00.000Z', source: 'initial' },
         { text: '第二个标题', createdAt: '2026-04-09T00:01:00.000Z', source: 'regenerated' },
         { text: '第三个标题', createdAt: '2026-04-09T00:02:00.000Z', source: 'regenerated' },
       ],
+      activeGeneratedTitleIndex: 1,
       workflow: {
         status: 'success',
         currentStep: 'complete',
@@ -331,16 +332,30 @@ describe('popup data flow', () => {
     const titleList = document.getElementById('title-list')!;
     const titleCards = Array.from(titleList.querySelectorAll('[data-title-card]'));
     expect(titleCards).toHaveLength(3);
-    expect(titleCards.map((el) => el.querySelector('input')?.value)).toEqual([
-      '第一个标题',
+    expect(titleCards.map((el) => el.querySelector('[data-title-text]')?.textContent?.trim())).toEqual([
+      '第一个标题很长很长，需要在卡片里完整换行显示，不能被截断',
       '第二个标题',
       '第三个标题',
     ]);
-    expect(titleCards[2]?.textContent).toContain('当前使用');
+    expect(titleCards[1]?.textContent).toContain('当前使用');
+    expect(titleCards[0]?.querySelector('input')).toBeNull();
 
     const copyButtons = Array.from(titleList.querySelectorAll('[data-copy-title]')) as HTMLButtonElement[];
     copyButtons[1]?.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith('第二个标题');
+
+    const currentCopyButton = document.getElementById('btn-copy-title') as HTMLButtonElement;
+    currentCopyButton.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenLastCalledWith('第二个标题');
+
+    const setCurrentButtons = Array.from(titleList.querySelectorAll('[data-set-current]')) as HTMLButtonElement[];
+    setCurrentButtons[2]?.click();
+    await Promise.resolve();
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: MessageType.SelectGeneratedTitle,
+      payload: { tabId: 1, index: 2 },
+    });
   });
 });

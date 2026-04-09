@@ -25,6 +25,7 @@ const stubStore = (ctx: unknown): IMemoryStore => ({
 const stubWorkflow = () =>
   ({
     start: vi.fn(),
+    selectGeneratedTitle: vi.fn().mockResolvedValue({ sourceUrl: 'https://x', items: [] }),
   }) as unknown as WorkflowManager;
 
 const stubSettingsRepo = () =>
@@ -80,5 +81,24 @@ describe('controller', () => {
     const port = makePort({ throwOnPost: true });
     controller.registerPort(port);
     expect(() => controller.broadcast(MessageType.ContentUpdated, {})).not.toThrow();
+  });
+
+  it('SelectGeneratedTitle delegates to workflow with the requested index', async () => {
+    const workflow = stubWorkflow();
+    const controller = createController({
+      settingsRepo: stubSettingsRepo(),
+      store: stubStore({ sourceUrl: 'https://x', items: [] }),
+      workflow,
+      imageCache: { get: vi.fn() },
+    });
+
+    const resp = await controller.handleMessage(
+      { type: MessageType.SelectGeneratedTitle, payload: { tabId: 9, index: 2 } },
+      {} as chrome.runtime.MessageSender
+    );
+
+    expect((workflow as unknown as { selectGeneratedTitle: ReturnType<typeof vi.fn> }).selectGeneratedTitle)
+      .toHaveBeenCalledWith(9, 2);
+    expect(resp).toEqual({ ok: true });
   });
 });

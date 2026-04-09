@@ -75,6 +75,7 @@ const loadingPrompts = new Map<string, Promise<string>>();
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite-preview';
 const DEFAULT_TITLE_GEMINI_MODEL = 'gemini-3.1-pro-preview';
 const TERM_PLACEHOLDER_RE = /\[\[\[EG_TERM_\d{4}\]\]\]/g;
+const TITLE_HISTORY_ARTICLE_SAMPLE_CHARS = 2000;
 const TITLE_OUTPUT_REPAIR_PROMPT = [
   '上一条输出还混入了提示词里的说明词、草稿标签或英文释义，不是最终标题。',
   '请继续基于同一篇文章，只输出 1 条自然、完整、可以直接发布的中文标题。',
@@ -132,6 +133,19 @@ function buildTitleGenerationPrompt(
   return lines.join('\n');
 }
 
+function buildTitleHistorySeedPrompt(
+  articleText: string,
+  meta: { fallbackTitle?: string; sourceUrl?: string }
+) {
+  const sample = articleText.trim().slice(0, TITLE_HISTORY_ARTICLE_SAMPLE_CHARS).trim();
+  const lines: string[] = [];
+  if (meta.fallbackTitle) lines.push(`原文标题（仅供参考）：${meta.fallbackTitle}`);
+  if (meta.sourceUrl) lines.push(`原文链接：${meta.sourceUrl}`);
+  lines.push('已翻译中文正文摘录（供标题再生参考）：');
+  lines.push(sample);
+  return lines.join('\n');
+}
+
 function stripTitleLineDecorations(line: string): string {
   return line
     .trim()
@@ -182,10 +196,25 @@ function isPromptEchoTitleLine(line: string): boolean {
   return /(买卖判断|买房或卖房的判断|替换思路标签|不是标题的一部分|已翻译中文全文|原文标题|参考思路)/u.test(line);
 }
 
+function isLikelyIncompleteTitle(rawText: string, title: string): boolean {
+  const trimmed = title.trim();
+  if (!trimmed) return true;
+  if (/[，、：:（\(【\["“‘]$/u.test(trimmed)) return true;
+  if (/(?:接下来的|你的|他们的|我们的|这次的|现在的|正在|如果你|会不会|为什么会|怎么会)$/u.test(trimmed)) {
+    return true;
+  }
+  const normalizedRaw = rawText.trim();
+  if ((normalizedRaw.includes('{') || /"title"\s*:/u.test(normalizedRaw)) && !extractTitleFromJson(normalizedRaw)) {
+    return true;
+  }
+  return false;
+}
+
 function shouldRepairTitle(rawText: string, title: string): boolean {
   const trimmed = title.trim();
   if (!trimmed) return true;
   if (isMetaTitleLine(trimmed) || isPlaceholderTitleLine(trimmed) || isPromptEchoTitleLine(trimmed)) return true;
+  if (isLikelyIncompleteTitle(rawText, trimmed)) return true;
   if (/[\(（][A-Za-z][A-Za-z0-9/&'",.:;!?‘’\-\s]{2,}[\)）]\.?\s*$/u.test(rawText)) return true;
   return false;
 }
@@ -239,21 +268,25 @@ function cloneHistoryEntry(entry: ChatHistory): ChatHistory {
 
 function compactTitleHistory(
   history: ChatHistory[],
-  latestTitleText?: string
+  latestTitleText?: string,
+  seedOverrideText?: string
 ): ChatHistory[] {
   if (!history.length && !latestTitleText) return [];
 
   const seedMessage = history.find((entry) => entry.role === 'user');
+  const resolvedSeedMessage = seedOverrideText?.trim()
+    ? { role: 'user' as const, parts: [{ text: seedOverrideText.trim() }] }
+    : seedMessage;
   const resolvedTitle =
     latestTitleText?.trim()
       ? { role: 'model' as const, parts: [{ text: latestTitleText.trim() }] }
       : [...history].reverse().find((entry) => entry.role === 'model' && entry.parts.some((part) => part.text.trim()));
 
-  if (seedMessage && resolvedTitle) {
-    return [cloneHistoryEntry(seedMessage), cloneHistoryEntry(resolvedTitle)];
+  if (resolvedSeedMessage && resolvedTitle) {
+    return [cloneHistoryEntry(resolvedSeedMessage), cloneHistoryEntry(resolvedTitle)];
   }
-  if (seedMessage) {
-    return [cloneHistoryEntry(seedMessage)];
+  if (resolvedSeedMessage) {
+    return [cloneHistoryEntry(resolvedSeedMessage)];
   }
   if (resolvedTitle) {
     return [cloneHistoryEntry(resolvedTitle)];
@@ -949,7 +982,11 @@ export class TranslatorService implements ITranslatorService {
       sourceUrl: params.sourceUrl,
     });
     const result = await this.requestTitleWithRepair(chat, prompt, mergedConfig);
-    return { title: result.title, history: compactTitleHistory(result.history, result.title) };
+    const compactSeed = buildTitleHistorySeedPrompt(params.articleText, {
+      fallbackTitle: params.fallbackTitle,
+      sourceUrl: params.sourceUrl,
+    });
+    return { title: result.title, history: compactTitleHistory(result.history, result.title, compactSeed) };
   }
 
   async regenerateTitle(

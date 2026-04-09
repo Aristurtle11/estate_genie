@@ -9,6 +9,7 @@ type State = {
   ctx: WorkflowContext | null;
   loading: boolean;
   pendingAction?: 'extract' | 'retry' | 'regenerate';
+  pendingTitleIndex?: number;
   error?: string;
   originalTitle?: string | null;
 };
@@ -17,6 +18,7 @@ const state: State = {
   ctx: null,
   loading: true,
   pendingAction: undefined,
+  pendingTitleIndex: undefined,
   originalTitle: null,
 };
 
@@ -203,6 +205,12 @@ function renderTitle(ctx: WorkflowContext | null) {
           source: 'initial',
         }]
         : [];
+  const activeIndex = generatedTitles.length
+    ? Math.min(
+      Math.max(ctx?.activeGeneratedTitleIndex ?? (generatedTitles.length - 1), 0),
+      generatedTitles.length - 1
+    )
+    : -1;
 
   if (!generatedTitles.length) {
     list.innerHTML = '';
@@ -222,6 +230,7 @@ function renderTitle(ctx: WorkflowContext | null) {
     const card = document.createElement('div');
     card.className = 'title-card';
     card.dataset.titleCard = 'true';
+    if (index === activeIndex) card.dataset.activeTitle = 'true';
 
     const head = document.createElement('div');
     head.className = 'title-card-head';
@@ -231,13 +240,16 @@ function renderTitle(ctx: WorkflowContext | null) {
     const label = document.createElement('span');
     label.textContent = item.source === 'initial' ? '首次生成' : `再生标题 ${index}`;
     meta.appendChild(label);
-    if (index === generatedTitles.length - 1) {
+    if (index === activeIndex) {
       const current = document.createElement('span');
       current.className = 'pill running';
       current.textContent = '当前使用';
       meta.appendChild(current);
     }
     head.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'title-card-actions';
 
     const itemCopyBtn = document.createElement('button');
     itemCopyBtn.className = 'ghost sm';
@@ -247,20 +259,61 @@ function renderTitle(ctx: WorkflowContext | null) {
     itemCopyBtn.addEventListener('click', async () => {
       await navigator.clipboard.writeText(item.text);
     });
-    head.appendChild(itemCopyBtn);
+    actions.appendChild(itemCopyBtn);
 
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.readOnly = true;
-    input.value = item.text;
+    const setCurrentBtn = document.createElement('button');
+    const isCurrent = index === activeIndex;
+    const isSelecting = state.pendingTitleIndex === index;
+    setCurrentBtn.className = isCurrent ? 'secondary sm' : 'primary sm';
+    setCurrentBtn.textContent = isCurrent ? '当前使用' : (isSelecting ? '切换中…' : '设为当前');
+    setCurrentBtn.disabled = isCurrent || isSelecting || t?.status === 'working' || state.pendingAction === 'regenerate';
+    setCurrentBtn.dataset.setCurrent = String(index);
+    setCurrentBtn.addEventListener('click', async () => {
+      state.pendingTitleIndex = index;
+      if (state.ctx) {
+        state.ctx = {
+          ...state.ctx,
+          title: item.text,
+          activeGeneratedTitleIndex: index,
+          titleTask: state.ctx.titleTask
+            ? {
+              ...state.ctx.titleTask,
+              status: 'done',
+              text: item.text,
+              updatedAt: new Date().toISOString(),
+            }
+            : undefined,
+        };
+      }
+      renderAll();
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        await chrome.runtime.sendMessage({
+          type: MessageType.SelectGeneratedTitle,
+          payload: { tabId: tab?.id, index },
+        });
+      } catch (err) {
+        state.error = (err as Error)?.message ?? String(err);
+      } finally {
+        state.pendingTitleIndex = undefined;
+        renderAll();
+      }
+    });
+    actions.appendChild(setCurrentBtn);
+
+    const text = document.createElement('div');
+    text.className = 'title-card-text';
+    text.dataset.titleText = 'true';
+    text.textContent = item.text;
 
     card.appendChild(head);
-    card.appendChild(input);
+    card.appendChild(text);
+    card.appendChild(actions);
     list.appendChild(card);
   });
 
-  const latestTitle = generatedTitles[generatedTitles.length - 1]?.text ?? '';
-  copyBtn.disabled = !latestTitle.trim() || t?.status === 'working';
+  const currentTitle = activeIndex >= 0 ? generatedTitles[activeIndex]?.text ?? '' : '';
+  copyBtn.disabled = !currentTitle.trim() || t?.status === 'working';
   regenBtn.disabled = state.loading || state.pendingAction === 'regenerate' || t?.status === 'working';
 }
 
@@ -411,6 +464,7 @@ function handleMessage(msg: any) {
         }
         state.loading = false;
         state.pendingAction = undefined;
+        state.pendingTitleIndex = undefined;
         state.error = undefined;
         renderAll();
       }
@@ -537,9 +591,15 @@ function bindActions() {
 
   copyTitle?.addEventListener('click', async () => {
     const titles = state.ctx?.generatedTitles;
+    const activeIndex = titles?.length
+      ? Math.min(
+        Math.max(state.ctx?.activeGeneratedTitleIndex ?? (titles.length - 1), 0),
+        titles.length - 1
+      )
+      : -1;
     const latestTitle =
       titles?.length
-        ? titles[titles.length - 1]?.text
+        ? titles[activeIndex]?.text
         : state.ctx?.titleTask?.text ?? state.ctx?.title ?? '';
     if (!latestTitle?.trim()) return;
     await navigator.clipboard.writeText(latestTitle.trim());

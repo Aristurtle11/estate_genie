@@ -39,4 +39,20 @@ describe('validateMessage', () => {
     const msg = { type: 'unknown-type' as MessageType, payload: {} };
     expect(validateMessage(msg as AnyMessage)).toEqual({ ok: false, error: 'unknown message type' });
   });
+
+  it('accepts SelectGeneratedTitle with numeric index', () => {
+    const msg: AnyMessage = {
+      type: MessageType.SelectGeneratedTitle,
+      payload: { index: 1 },
+    };
+    expect(validateMessage(msg)).toEqual({ ok: true });
+  });
+
+  it('rejects SelectGeneratedTitle without numeric index', () => {
+    const msg: AnyMessage = {
+      type: MessageType.SelectGeneratedTitle,
+      payload: { index: '1' },
+    };
+    expect(validateMessage(msg)).toEqual({ ok: false, error: 'invalid payload' });
+  });
 });

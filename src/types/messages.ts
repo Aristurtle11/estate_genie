@@ -20,6 +20,7 @@ export enum MessageType {
   RequestState = 'wash-articles/request-state',
   RetryWorkflow = 'wash-articles/retry-workflow',
   RegenerateTitle = 'wash-articles/regenerate-title',
+  SelectGeneratedTitle = 'wash-articles/select-generated-title',
   ContentUpdated = 'wash-articles/content-updated',
   HistoryUpdated = 'wash-articles/history-updated',
   SettingsUpdated = 'wash-articles/settings-updated',
@@ -70,6 +71,10 @@ export interface MessageMap {
   };
   [MessageType.RegenerateTitle]: {
     request: { tabId?: number } | undefined;
+    response: { ok: boolean; error?: string };
+  };
+  [MessageType.SelectGeneratedTitle]: {
+    request: { tabId?: number; index: number };
     response: { ok: boolean; error?: string };
   };
   [MessageType.GetHistory]: {
@@ -171,6 +176,11 @@ const validators: Partial<Record<MessageType, Validator>> = {
     if (typeof p !== 'object' || p === null) return false;
     const v = p as Record<string, unknown>;
     return typeof v.sourceUrl === 'string';
+  },
+  [MessageType.SelectGeneratedTitle]: (p) => {
+    if (typeof p !== 'object' || p === null) return false;
+    const v = p as Record<string, unknown>;
+    return typeof v.index === 'number';
   },
 };
 
