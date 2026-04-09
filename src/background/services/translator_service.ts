@@ -61,7 +61,7 @@ const DEFAULT_TRANSLATE_CONFIG: GenerationConfig = {
 };
 
 const DEFAULT_TITLE_CONFIG: GenerationConfig = {
-  maxOutputTokens: 1024,
+  maxOutputTokens: 2048,
   // Gemini 3 使用 thinkingLevel 替代 thinkingBudget
   thinkingLevel: 'high',
 };
@@ -79,7 +79,8 @@ const TITLE_OUTPUT_REPAIR_PROMPT = [
   '上一条输出还混入了提示词里的说明词、草稿标签或英文释义，不是最终标题。',
   '请继续基于同一篇文章，只输出 1 条自然、完整、可以直接发布的中文标题。',
   '把说明词替换成文章里的具体对象和具体变化，例如把“某个变化”换成真实变化，把“利益点”换成税单、月供、持有成本等具体对象。',
-  '只输出最终标题这一行，不要输出 Draft、候选编号、引号、括号释义、方括号或其他说明文字。',
+  '只输出一个 JSON 对象，不要输出 Markdown 代码块、Draft、候选编号、引号、括号释义、方括号或其他说明文字。',
+  'JSON 格式固定为：{"title":"这里放最终标题"}。',
 ].join('\n');
 const LEGACY_MODEL_MAP: Record<string, string> = {
   // Gemini 3 Pro Preview is retired; transparently upgrade to 3.1.
@@ -144,8 +145,33 @@ function stripTitleLineDecorations(line: string): string {
     .trim();
 }
 
+function extractTitleFromJson(rawText: string): string | null {
+  const normalized = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/iu, '')
+    .replace(/\s*```$/u, '')
+    .trim();
+  const candidates = [normalized];
+  const objectMatch = normalized.match(/\{[\s\S]*\}/u);
+  if (objectMatch && objectMatch[0] !== normalized) {
+    candidates.push(objectMatch[0]);
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as { title?: unknown };
+      if (typeof parsed?.title === 'string' && parsed.title.trim()) {
+        return parsed.title.trim();
+      }
+    } catch {
+      // Ignore invalid JSON fragments and fall back to plain-text sanitation.
+    }
+  }
+  return null;
+}
+
 function isMetaTitleLine(line: string): boolean {
-  return /^(?:普通|更吸引人|输出要求|任务目标|本次目标|硬约束|优先级|强化方向|参考句式|正向例子|正反例)[：:]/u.test(line);
+  return /^(?:普通|更吸引人|输出要求|任务目标|本次目标|硬约束|优先级|强化方向|参考句式|参考思路|正向例子|正反例)[：:]/u.test(line);
 }
 
 function isPlaceholderTitleLine(line: string): boolean {
@@ -159,7 +185,6 @@ function isPromptEchoTitleLine(line: string): boolean {
 function shouldRepairTitle(rawText: string, title: string): boolean {
   const trimmed = title.trim();
   if (!trimmed) return true;
-  if (trimmed.length < 6) return true;
   if (isMetaTitleLine(trimmed) || isPlaceholderTitleLine(trimmed) || isPromptEchoTitleLine(trimmed)) return true;
   if (/[\(（][A-Za-z][A-Za-z0-9/&'",.:;!?‘’\-\s]{2,}[\)）]\.?\s*$/u.test(rawText)) return true;
   return false;
@@ -198,6 +223,11 @@ function sanitizeGeneratedTitle(rawText: string): string {
   }
 
   return stripTitleLineDecorations(normalized.split('\n').find(Boolean) ?? normalized);
+}
+
+function extractTitleFromModelResponse(rawText: string): string {
+  const jsonTitle = extractTitleFromJson(rawText);
+  return sanitizeGeneratedTitle(jsonTitle ?? rawText);
 }
 
 function cloneHistoryEntry(entry: ChatHistory): ChatHistory {
@@ -273,14 +303,14 @@ export class TranslatorService implements ITranslatorService {
     let result = await chat.sendMessage({ message, config });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
 
-    let title = sanitizeGeneratedTitle(result.text);
+    let title = extractTitleFromModelResponse(result.text);
     if (!shouldRepairTitle(result.text, title)) {
       return { title, history: result.history };
     }
 
     result = await chat.sendMessage({ message: TITLE_OUTPUT_REPAIR_PROMPT, config });
     if (!result.text) throw new Error(result.finishReason ?? 'empty_response');
-    title = sanitizeGeneratedTitle(result.text);
+    title = extractTitleFromModelResponse(result.text);
     return { title, history: result.history };
   }
 

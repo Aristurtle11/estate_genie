@@ -193,4 +193,76 @@ describe('popup data flow', () => {
 
     vi.useRealTimers();
   });
+
+  it('shows immediate busy feedback when extraction is clicked', async () => {
+    let resolveRunExtraction!: (value: unknown) => void;
+    const sendMessage = vi.fn().mockImplementation((msg: { type: MessageType }) => {
+      if (msg.type === MessageType.RequestState) return Promise.resolve({ ok: true });
+      if (msg.type === MessageType.GetContent) {
+        return Promise.resolve({
+          payload: {
+            sourceUrl: 'https://example.com',
+            items: [],
+            counts: { paragraphs: 1, images: 0, headings: 0 },
+            cachedImages: [],
+            title: '原始标题',
+            workflow: {
+              status: 'idle',
+              currentStep: 'extracting',
+              steps: {
+                extracting: { status: 'done' },
+                preparing: { status: 'pending' },
+                uploading: { status: 'pending' },
+                formatting: { status: 'pending' },
+                publishing: { status: 'pending' },
+                complete: { status: 'pending' },
+                unknown: { status: 'pending' },
+              },
+            },
+          } satisfies WorkflowContext,
+        });
+      }
+      if (msg.type === MessageType.RunExtraction) {
+        return new Promise((resolve) => {
+          resolveRunExtraction = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true });
+    });
+
+    const port = {
+      name: 'wash-articles',
+      onMessage: { addListener: vi.fn() },
+      onDisconnect: { addListener: vi.fn() },
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+    } as unknown as chrome.runtime.Port;
+    const g = globalThis as typeof globalThis & { chrome: typeof chrome };
+    g.chrome = {
+      runtime: {
+        connect: vi.fn(() => port),
+        sendMessage,
+        openOptionsPage: vi.fn(),
+      },
+      tabs: {
+        query: vi.fn().mockResolvedValue([{ id: 1 }]),
+      },
+    } as unknown as typeof chrome;
+
+    await import('../index');
+    document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const extractBtn = document.getElementById('btn-extract') as HTMLButtonElement;
+    extractBtn.click();
+    await Promise.resolve();
+
+    expect(extractBtn.disabled).toBe(true);
+    expect(extractBtn.textContent).toBe('提取中…');
+    expect(document.getElementById('title-status')!.textContent).toBe('标题生成中…');
+    expect(document.getElementById('step-label')!.textContent).toBe('当前：整理');
+
+    resolveRunExtraction({ ok: true });
+  });
 });

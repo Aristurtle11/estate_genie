@@ -685,10 +685,11 @@ describe('TranslatorService', () => {
     expect(res.title).toBe('标题');
     expect(res.history).toEqual(history);
     expect(createChat).toHaveBeenCalledWith({ model: 'gemini-3.1-pro-preview' });
-    expect(sendMessage).toHaveBeenCalledWith(
+    expect(sendMessage).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
         message: expect.stringContaining('TITLE_PROMPT'),
-        config: expect.objectContaining({ maxOutputTokens: 1024 }),
+        config: expect.objectContaining({ maxOutputTokens: 2048 }),
       })
     );
     expect(sendMessage.mock.calls[0]?.[0]?.message).toContain('这是一篇完整中文译文。');
@@ -743,6 +744,41 @@ describe('TranslatorService', () => {
     ];
     const sendMessage = vi.fn().mockResolvedValue({
       text: 'Draft B:* 美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？ (30 chars)',
+      history: returnedHistory,
+    });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_prompts.txt': 'TITLE_PROMPT' });
+
+    const res = await svc.startTitleGeneration({
+      articleText: '这是一篇完整中文译文。',
+      sourceUrl: 'https://example.com/story',
+      fallbackTitle: '原题',
+    });
+
+    expect(res.title).toBe('美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed' }] },
+      { role: 'model', parts: [{ text: '美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？' }] },
+    ]);
+  });
+
+  it('startTitleGeneration extracts title from JSON output', async () => {
+    const returnedHistory: ChatHistory[] = [
+      { role: 'user', parts: [{ text: 'seed' }] },
+      {
+        role: 'model',
+        parts: [{
+          text: '{"title":"美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？"}',
+        }],
+      },
+    ];
+    const sendMessage = vi.fn().mockResolvedValue({
+      text: '{"title":"美国房贷利率连涨五周，你的月供和买房计划是不是得跟着变了？"}',
       history: returnedHistory,
     });
     const createChat = vi.fn().mockReturnValue({ sendMessage });
@@ -850,10 +886,11 @@ describe('TranslatorService', () => {
         { role: 'model', parts: [{ text: '标题 4' }] },
       ],
     });
-    expect(sendMessage).toHaveBeenCalledWith(
+    expect(sendMessage).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
         message: expect.stringContaining('TITLE_RETRY_PROMPT'),
-        config: expect.objectContaining({ maxOutputTokens: 1024 }),
+        config: expect.objectContaining({ maxOutputTokens: 2048 }),
       })
     );
   });
@@ -892,6 +929,42 @@ describe('TranslatorService', () => {
     expect(res.history).toEqual([
       { role: 'user', parts: [{ text: 'seed article' }] },
       { role: 'model', parts: [{ text: '美国楼市又有新变化，你的贷款和持有成本可能先变' }] },
+    ]);
+  });
+
+  it('regenerateTitle extracts title from JSON output', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({
+      text: '{"title":"佛州真要动房产税了，你最先感受到的可能是税单"}',
+      history: [
+        { role: 'user', parts: [{ text: 'seed article' }] },
+        { role: 'model', parts: [{ text: '标题 4' }] },
+        { role: 'user', parts: [{ text: 'retry prompt' }] },
+        { role: 'model', parts: [{ text: '{"title":"佛州真要动房产税了，你最先感受到的可能是税单"}' }] },
+      ],
+    });
+    const createChat = vi.fn().mockReturnValue({ sendMessage });
+    const client = {
+      generateContent: vi.fn(),
+      createChat,
+    };
+    const svc = new TranslatorService(client, mockSettings({ geminiModel: 'gemini-3.1-flash-lite-preview' }));
+    mockPromptFiles({ 'asset/title_regenerate_prompts.txt': 'TITLE_RETRY_PROMPT' });
+
+    const res = await svc.regenerateTitle(
+      [
+        { role: 'user', parts: [{ text: 'seed article' }] },
+        { role: 'model', parts: [{ text: '标题 4' }] },
+      ],
+      {
+        sourceUrl: 'https://example.com',
+        fallbackTitle: '原题',
+      }
+    );
+
+    expect(res.title).toBe('佛州真要动房产税了，你最先感受到的可能是税单');
+    expect(res.history).toEqual([
+      { role: 'user', parts: [{ text: 'seed article' }] },
+      { role: 'model', parts: [{ text: '佛州真要动房产税了，你最先感受到的可能是税单' }] },
     ]);
   });
 

@@ -8,6 +8,7 @@ import { MessageType } from '@/types/messages';
 type State = {
   ctx: WorkflowContext | null;
   loading: boolean;
+  pendingAction?: 'extract' | 'retry' | 'regenerate';
   error?: string;
   originalTitle?: string | null;
 };
@@ -15,6 +16,7 @@ type State = {
 const state: State = {
   ctx: null,
   loading: true,
+  pendingAction: undefined,
   originalTitle: null,
 };
 
@@ -41,6 +43,18 @@ const STEP_TEXT: Record<WorkflowStep, string> = {
   complete: '完成',
   unknown: '未知',
 };
+
+function createEmptySteps(): NonNullable<WorkflowContext['workflow']>['steps'] {
+  return {
+    extracting: { status: 'pending' },
+    preparing: { status: 'pending' },
+    uploading: { status: 'pending' },
+    formatting: { status: 'pending' },
+    publishing: { status: 'pending' },
+    complete: { status: 'pending' },
+    unknown: { status: 'pending' },
+  };
+}
 
 function formatDate(value?: string) {
   if (!value) return '';
@@ -181,20 +195,56 @@ function renderTitle(ctx: WorkflowContext | null) {
   const t = ctx?.titleTask;
   if (!t) {
     input.value = '';
-    statusEl.textContent = '尚未生成';
+    statusEl.textContent = state.pendingAction === 'extract' ? '标题生成中…' : '尚未生成';
     copyBtn.disabled = true;
-    regenBtn.disabled = state.loading;
+    regenBtn.disabled = state.loading || state.pendingAction === 'regenerate';
     return;
   }
   input.value = t.text || '';
-  if (t.status === 'working') statusEl.textContent = '标题生成中…';
+  if (t.status === 'working' || state.pendingAction === 'regenerate') statusEl.textContent = '标题生成中…';
   else if (t.status === 'error') statusEl.textContent = `标题生成失败：${t.error ?? '未知错误'}`;
   else if (t.warning) statusEl.textContent = `已生成（提示：${t.warning}）`;
   else statusEl.textContent = t.updatedAt ? `标题已生成：${formatDate(t.updatedAt)}` : '标题已生成';
 
   const hasTitle = Boolean(input.value.trim());
   copyBtn.disabled = !hasTitle || t.status === 'working';
-  regenBtn.disabled = state.loading || t.status === 'working';
+  regenBtn.disabled = state.loading || state.pendingAction === 'regenerate' || t.status === 'working';
+}
+
+function applyPreparingFeedback() {
+  if (!state.ctx) return;
+  const now = new Date().toISOString();
+  const workflow = state.ctx.workflow;
+  const steps = workflow?.steps ? { ...workflow.steps } : createEmptySteps();
+  steps.extracting = { ...(steps.extracting ?? { status: 'done' }), status: 'done', updatedAt: now };
+  steps.preparing = { ...(steps.preparing ?? { status: 'running' }), status: 'running', updatedAt: now };
+  steps.uploading = { ...(steps.uploading ?? { status: 'pending' }), status: 'pending' };
+  steps.formatting = { ...(steps.formatting ?? { status: 'pending' }), status: 'pending' };
+  steps.publishing = { ...(steps.publishing ?? { status: 'pending' }), status: 'pending' };
+  steps.complete = { ...(steps.complete ?? { status: 'pending' }), status: 'pending' };
+
+  state.ctx = {
+    ...state.ctx,
+    translation: {
+      status: 'working',
+      text: state.ctx.translation?.text ?? '',
+      updatedAt: now,
+    },
+    titleTask: {
+      status: 'working',
+      text: state.ctx.titleTask?.text ?? state.ctx.title ?? '',
+      updatedAt: now,
+    },
+    workflow: {
+      status: 'running',
+      currentStep: 'preparing',
+      steps,
+      startedAt: workflow?.startedAt ?? now,
+      completedAt: undefined,
+      error: undefined,
+      message: '正文整理与标题生成中…',
+    },
+  };
 }
 
 function renderTranslation(ctx: WorkflowContext | null) {
@@ -264,11 +314,23 @@ function renderButtons(ctx: WorkflowContext | null) {
   const extract = $('btn-extract') as HTMLButtonElement | null;
   const retry = $('btn-retry') as HTMLButtonElement | null;
   const exportBtn = $('btn-export') as HTMLButtonElement | null;
+  const regen = $('btn-regenerate') as HTMLButtonElement | null;
   if (!extract || !retry || !exportBtn) return;
-  const running = ctx?.workflow?.status === 'running' || state.loading;
+  const running =
+    ctx?.workflow?.status === 'running' ||
+    state.loading ||
+    state.pendingAction === 'extract' ||
+    state.pendingAction === 'retry';
   extract.disabled = running;
-  retry.disabled = state.loading;
-  exportBtn.disabled = !ctx || state.loading;
+  extract.textContent = running ? '提取中…' : '提取';
+  extract.classList.toggle('is-busy', running);
+  retry.disabled = state.loading || Boolean(state.pendingAction);
+  exportBtn.disabled = !ctx || state.loading || Boolean(state.pendingAction) || ctx?.workflow?.status === 'running';
+  if (regen) {
+    const titleBusy = ctx?.titleTask?.status === 'working' || state.pendingAction === 'regenerate';
+    regen.classList.toggle('is-busy', Boolean(titleBusy));
+    regen.textContent = titleBusy ? '再生中…' : '再生';
+  }
 }
 
 function renderAll() {
@@ -295,6 +357,7 @@ function handleMessage(msg: any) {
           state.originalTitle = payload.title;
         }
         state.loading = false;
+        state.pendingAction = undefined;
         state.error = undefined;
         renderAll();
       }
@@ -339,6 +402,9 @@ async function requestState() {
       if (!state.originalTitle && ctx.title) {
         state.originalTitle = ctx.title;
       }
+      if (state.pendingAction === 'extract') {
+        applyPreparingFeedback();
+      }
       state.error = undefined;
     }
   } catch (err) {
@@ -362,37 +428,57 @@ function bindActions() {
   const optionsBtn = $('btn-options');
 
   extract?.addEventListener('click', async () => {
-    state.loading = true;
-    renderButtons(state.ctx);
+    state.pendingAction = 'extract';
+    state.error = undefined;
+    applyPreparingFeedback();
+    renderAll();
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       await chrome.runtime.sendMessage({ type: MessageType.RunExtraction, payload: { tabId: tab?.id } });
     } catch (err) {
       state.error = (err as Error)?.message ?? String(err);
-      state.loading = false;
+      state.pendingAction = undefined;
       renderAll();
     }
   });
 
   retry?.addEventListener('click', async () => {
-    state.loading = true;
-    renderButtons(state.ctx);
+    state.pendingAction = 'retry';
+    renderAll();
     try {
       await chrome.runtime.sendMessage({ type: MessageType.RetryWorkflow });
     } catch (err) {
       state.error = (err as Error)?.message ?? String(err);
-      state.loading = false;
+      state.pendingAction = undefined;
       renderAll();
     }
   });
 
   regen?.addEventListener('click', async () => {
-    regen.setAttribute('disabled', 'true');
+    state.pendingAction = 'regenerate';
+    if (state.ctx?.titleTask) {
+      state.ctx = {
+        ...state.ctx,
+        titleTask: {
+          ...state.ctx.titleTask,
+          status: 'working',
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    }
+    renderAll();
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       await chrome.runtime.sendMessage({ type: MessageType.RegenerateTitle, payload: { tabId: tab?.id } });
+    } catch (err) {
+      state.error = (err as Error)?.message ?? String(err);
+      state.pendingAction = undefined;
+      renderAll();
     } finally {
-      regen.removeAttribute('disabled');
+      if (state.pendingAction === 'regenerate') {
+        state.pendingAction = undefined;
+        renderAll();
+      }
     }
   });
 

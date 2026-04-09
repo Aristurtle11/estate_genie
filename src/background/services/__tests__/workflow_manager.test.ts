@@ -143,6 +143,35 @@ describe('WorkflowManager', () => {
     expect(translator.startTitleGeneration.mock.calls[0]?.[0]).not.toHaveProperty('conversation');
   });
 
+  it('marks first title generation working while preparing is still in progress', async () => {
+    const { manager, translator, store } = makeManager();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(8),
+      headers: { get: () => 'image/jpeg' },
+    });
+
+    let resolveTranslate!: (value: { text: string; conversation: [] }) => void;
+    translator.translateArticle.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveTranslate = resolve as typeof resolveTranslate;
+      })
+    );
+
+    const pending = manager.start(1, { sourceUrl: 'https://x', items });
+
+    expect(store.getContext(1)?.workflow?.status).toBe('running');
+    expect(store.getContext(1)?.workflow?.currentStep).toBe('preparing');
+    expect(store.getContext(1)?.translation?.status).toBe('working');
+    expect(store.getContext(1)?.titleTask?.status).toBe('working');
+
+    resolveTranslate({ text: '译文', conversation: [] });
+    await pending;
+
+    expect(store.getContext(1)?.titleTask?.status).toBe('done');
+    expect(store.getContext(1)?.titleTask?.text).toBe('新标题');
+  });
+
   it('regenerateTitle marks title task working while request is pending', async () => {
     const { manager, translator, store } = makeManager();
     store.updateContext(1, {

@@ -90,6 +90,19 @@ describe('title prompt assets', () => {
     expect(regeneratePrompt).toContain('把提示词里的说明词换成文章中的具体信息');
   });
 
+  it('requires JSON-only title output so code can extract the title field', () => {
+    const titlePrompt = readAsset('title_prompts.txt');
+    const regeneratePrompt = readAsset('title_regenerate_prompts.txt');
+
+    expect(titlePrompt).toContain('只输出一个 JSON 对象');
+    expect(titlePrompt).toContain('"title"');
+    expect(titlePrompt).toContain('不要输出 Markdown 代码块');
+
+    expect(regeneratePrompt).toContain('只输出一个 JSON 对象');
+    expect(regeneratePrompt).toContain('"title"');
+    expect(regeneratePrompt).toContain('不要输出 Markdown 代码块');
+  });
+
   it('organizes prompts into clear sections instead of a flat rule list', () => {
     const titlePrompt = readAsset('title_prompts.txt');
     const regeneratePrompt = readAsset('title_regenerate_prompts.txt');

@@ -237,6 +237,29 @@ export class WorkflowManager {
     if (!ctx) return false;
 
     try {
+      const startedAt = new Date().toISOString();
+      this.deps.store.updateContext(tabId, {
+        translation: {
+          status: 'working',
+          text: ctx.translation?.text ?? '',
+          updatedAt: startedAt,
+        },
+        titleTask: {
+          status: 'working',
+          text: ctx.titleTask?.text ?? ctx.title ?? '',
+          updatedAt: startedAt,
+        },
+        workflow: ctx.workflow
+          ? {
+            ...ctx.workflow,
+            currentStep: 'preparing',
+            status: 'running',
+            message: '正文整理与标题生成中…',
+          }
+          : undefined,
+      });
+      this.broadcastContext(tabId);
+
       const markdown = this.itemsToMarkdown(ctx.items, ctx.title);
       globalThis.console?.log?.('[workflow] === BEFORE TRANSLATION (first 2000 chars) ===\n', markdown.slice(0, 2000));
       const fallbackTitle = ctx.title ?? '未命名';
@@ -250,6 +273,27 @@ export class WorkflowManager {
           ? translationResult
           : translationResult?.text ?? '';
       globalThis.console?.log?.('[workflow] === AFTER TRANSLATION (first 2000 chars) ===\n', translatedText.slice(0, 2000));
+
+      const titleStartedAt = new Date().toISOString();
+      const preparingCtx = this.deps.store.getContext(tabId);
+      this.deps.store.updateContext(tabId, {
+        translation: { status: 'done', text: translatedText, updatedAt: titleStartedAt },
+        titleTask: {
+          status: 'working',
+          text: preparingCtx?.titleTask?.text ?? preparingCtx?.title ?? '',
+          updatedAt: titleStartedAt,
+        },
+        workflow: preparingCtx?.workflow
+          ? {
+            ...preparingCtx.workflow,
+            currentStep: 'preparing',
+            status: 'running',
+            message: '正文已整理，正在生成标题…',
+          }
+          : undefined,
+      });
+      this.broadcastContext(tabId);
+
       const { title, history } = await this.deps.translator.startTitleGeneration({
         articleText: translatedText,
         sourceUrl: ctx.sourceUrl,
@@ -263,6 +307,16 @@ export class WorkflowManager {
       });
       this.markStep(tabId, 'preparing', 'done');
       this.setWorkflowStatus(tabId, 'running', 'uploading');
+      const updatedCtx = this.deps.store.getContext(tabId);
+      if (updatedCtx?.workflow) {
+        this.deps.store.updateContext(tabId, {
+          workflow: {
+            ...updatedCtx.workflow,
+            message: '标题已生成，开始上传图片…',
+          },
+        });
+      }
+      this.broadcastContext(tabId);
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'prepare_failed';
