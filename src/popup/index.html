@@ -78,6 +78,14 @@
         font-weight: 600;
       }
 
+      .section-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
       .steps {
         display: flex;
         flex-wrap: wrap;
@@ -154,6 +162,38 @@
         grid-template-columns: 1fr auto auto;
         gap: 8px;
         align-items: center;
+      }
+
+      .title-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .title-card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .title-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .title-card-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 12px;
       }
 
       .preview {
@@ -305,7 +345,10 @@
       <div class="section">
         <div class="section-head">
           <span>流程步骤</span>
-          <span id="step-label" class="muted">等待开始</span>
+          <div class="section-meta">
+            <span id="step-label" class="muted">等待开始</span>
+            <span id="step-elapsed" class="muted"></span>
+          </div>
         </div>
         <div id="steps" class="steps"></div>
       </div>
@@ -316,10 +359,11 @@
           <span id="title-status" class="muted">尚未生成</span>
         </div>
         <div class="title-row">
-          <input id="title-input" type="text" readonly placeholder="等待生成标题…" />
-          <button id="btn-copy-title" class="secondary sm">复制</button>
+          <div class="muted">当前使用最后一次生成的标题</div>
+          <button id="btn-copy-title" class="secondary sm">复制当前</button>
           <button id="btn-regenerate" class="ghost sm">再生</button>
         </div>
+        <div id="title-list" class="title-stack"></div>
       </div>
 
       <div class="section">

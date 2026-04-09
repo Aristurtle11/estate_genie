@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WorkflowManager } from '../workflow_manager';
 import { ImageCache } from '../image_cache';
 import { MemoryStore } from '../../repositories/memory_store';
+import { MessageType } from '../../../types/messages';
 
 import type {
   ArticleItem,
@@ -124,6 +125,9 @@ describe('WorkflowManager', () => {
     await manager.regenerateTitle(1);
     const ctx = store.getContext(1);
     expect(ctx?.titleTask?.text).toBe('新的标题');
+    expect(ctx?.generatedTitles?.map((item) => item.text)).toEqual(['新标题', '新的标题']);
+    expect(ctx?.generatedTitles?.[0]?.source).toBe('initial');
+    expect(ctx?.generatedTitles?.[1]?.source).toBe('regenerated');
     expect(ctx?.workflow?.currentStep).toBe(beforeStep);
     expect(ctx?.cachedImages).toEqual(beforeImages);
   });
@@ -141,6 +145,15 @@ describe('WorkflowManager', () => {
       })
     );
     expect(translator.startTitleGeneration.mock.calls[0]?.[0]).not.toHaveProperty('conversation');
+  });
+
+  it('stores the first generated title in generatedTitles', async () => {
+    const { manager, store } = makeManager();
+
+    await manager.start(1, { sourceUrl: 'https://x', items });
+
+    expect(store.getContext(1)?.generatedTitles?.map((item) => item.text)).toEqual(['新标题']);
+    expect(store.getContext(1)?.generatedTitles?.[0]?.source).toBe('initial');
   });
 
   it('marks first title generation working while preparing is still in progress', async () => {
@@ -221,6 +234,83 @@ describe('WorkflowManager', () => {
 
     expect(store.getContext(1)?.titleTask?.status).toBe('done');
     expect(store.getContext(1)?.titleTask?.text).toBe('新的标题');
+  });
+
+  it('broadcasts regenerated title before draft title sync finishes', async () => {
+    const { manager, translator, wechat, store, broadcast } = makeManager();
+    store.updateContext(1, {
+      sourceUrl: 'https://x',
+      items,
+      counts: { paragraphs: 1, images: 2, headings: 1 },
+      cachedImages: [
+        { sequence: 1, url: 'http://a/img1.jpg', uploadStrategy: 'permanent' },
+        { sequence: 2, url: 'http://a/img2.jpg', uploadStrategy: 'buffer' },
+      ],
+      title: '当前标题',
+      generatedTitles: [
+        { text: '当前标题', createdAt: '2026-04-01T00:00:00.000Z', source: 'initial' },
+      ],
+      titleTask: { status: 'done', text: '当前标题', updatedAt: '2026-04-01T00:00:00.000Z' },
+      titleSession: { history: [{ role: 'user', parts: [{ text: 'old' }] }], originalContentSample: 'sample' },
+      wechatDraft: {
+        media_id: 'draft-1',
+        payload: {
+          articles: [{
+            title: '当前标题',
+            content: '<p>content</p>',
+            digest: 'digest',
+            thumb_media_id: 'thumb-1',
+            content_source_url: 'https://x',
+            need_open_comment: 1,
+            only_fans_can_comment: 0,
+          }],
+        },
+      },
+      workflow: {
+        status: 'success',
+        currentStep: 'complete',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+          unknown: { status: 'pending' },
+        },
+      },
+    });
+
+    let resolveDraftSync!: () => void;
+    wechat.updateDraftTitle.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        resolveDraftSync = resolve;
+      })
+    );
+    translator.regenerateTitle.mockResolvedValueOnce({
+      title: '更强的新标题',
+      history: [{ role: 'user', parts: [{ text: 'new' }] }],
+    });
+
+    const pending = manager.regenerateTitle(1);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(store.getContext(1)?.titleTask?.status).toBe('done');
+    expect(store.getContext(1)?.titleTask?.text).toBe('更强的新标题');
+    expect(store.getContext(1)?.generatedTitles?.map((item) => item.text)).toEqual(['当前标题', '更强的新标题']);
+    expect(broadcast).toHaveBeenCalledWith(
+      MessageType.ContentUpdated,
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          title: '更强的新标题',
+          titleTask: expect.objectContaining({ text: '更强的新标题', status: 'done' }),
+        }),
+      })
+    );
+
+    resolveDraftSync();
+    await pending;
   });
 
   it('regenerateTitle surfaces missing title history instead of silently returning', async () => {

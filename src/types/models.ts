@@ -69,6 +69,12 @@ export interface ChatHistory {
   parts: { text: string }[];
 }
 
+export interface GeneratedTitleEntry {
+  text: string;
+  createdAt: string;
+  source: 'initial' | 'regenerated';
+}
+
 // ---------- Workflow context ----------
 
 export type WorkflowStep =
@@ -106,6 +112,7 @@ export interface WorkflowContext {
     warning?: string;
     error?: string;
   };
+  generatedTitles?: GeneratedTitleEntry[];
   titleSession?: {
     history: ChatHistory[];
     originalContentSample: string;
@@ -223,6 +230,7 @@ export interface HistoryEntry {
   items: ArticleItem[];
   images: Partial<ImageAsset>[];
   titleTask?: { status: string; text: string; updatedAt?: string; error?: string; warning?: string };
+  generatedTitles?: GeneratedTitleEntry[];
   translation?: { status: string; text: string; updatedAt?: string; error?: string };
   formatted?: { html: string; markdown: string | null; updatedAt?: string };
 }

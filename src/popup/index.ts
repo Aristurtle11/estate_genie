@@ -1,7 +1,7 @@
 /* eslint-env browser */
 /* global setTimeout, alert */
 
-import type { WorkflowContext, WorkflowStep } from '@/types/models';
+import type { GeneratedTitleEntry, WorkflowContext, WorkflowStep } from '@/types/models';
 
 import { MessageType } from '@/types/messages';
 
@@ -187,28 +187,81 @@ function renderHeader(ctx: WorkflowContext | null) {
 }
 
 function renderTitle(ctx: WorkflowContext | null) {
-  const input = $('title-input') as HTMLInputElement | null;
+  const list = $('title-list');
   const statusEl = $('title-status');
   const copyBtn = $('btn-copy-title') as HTMLButtonElement | null;
   const regenBtn = $('btn-regenerate') as HTMLButtonElement | null;
-  if (!input || !statusEl || !copyBtn || !regenBtn) return;
+  if (!list || !statusEl || !copyBtn || !regenBtn) return;
   const t = ctx?.titleTask;
-  if (!t) {
-    input.value = '';
+  const generatedTitles: GeneratedTitleEntry[] =
+    ctx?.generatedTitles?.length
+      ? ctx.generatedTitles
+      : t?.text
+        ? [{
+          text: t.text,
+          createdAt: t.updatedAt,
+          source: 'initial',
+        }]
+        : [];
+
+  if (!generatedTitles.length) {
+    list.innerHTML = '';
     statusEl.textContent = state.pendingAction === 'extract' ? '标题生成中…' : '尚未生成';
     copyBtn.disabled = true;
     regenBtn.disabled = state.loading || state.pendingAction === 'regenerate';
     return;
   }
-  input.value = t.text || '';
-  if (t.status === 'working' || state.pendingAction === 'regenerate') statusEl.textContent = '标题生成中…';
-  else if (t.status === 'error') statusEl.textContent = `标题生成失败：${t.error ?? '未知错误'}`;
-  else if (t.warning) statusEl.textContent = `已生成（提示：${t.warning}）`;
-  else statusEl.textContent = t.updatedAt ? `标题已生成：${formatDate(t.updatedAt)}` : '标题已生成';
 
-  const hasTitle = Boolean(input.value.trim());
-  copyBtn.disabled = !hasTitle || t.status === 'working';
-  regenBtn.disabled = state.loading || state.pendingAction === 'regenerate' || t.status === 'working';
+  if (t?.status === 'working' || state.pendingAction === 'regenerate') statusEl.textContent = '标题生成中…';
+  else if (t?.status === 'error') statusEl.textContent = `标题生成失败：${t.error ?? '未知错误'}`;
+  else if (t?.warning) statusEl.textContent = `已生成（提示：${t.warning}）`;
+  else statusEl.textContent = `已生成 ${generatedTitles.length} 条标题`;
+
+  list.innerHTML = '';
+  generatedTitles.forEach((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'title-card';
+    card.dataset.titleCard = 'true';
+
+    const head = document.createElement('div');
+    head.className = 'title-card-head';
+
+    const meta = document.createElement('div');
+    meta.className = 'title-card-meta';
+    const label = document.createElement('span');
+    label.textContent = item.source === 'initial' ? '首次生成' : `再生标题 ${index}`;
+    meta.appendChild(label);
+    if (index === generatedTitles.length - 1) {
+      const current = document.createElement('span');
+      current.className = 'pill running';
+      current.textContent = '当前使用';
+      meta.appendChild(current);
+    }
+    head.appendChild(meta);
+
+    const itemCopyBtn = document.createElement('button');
+    itemCopyBtn.className = 'ghost sm';
+    itemCopyBtn.textContent = '复制';
+    itemCopyBtn.dataset.copyTitle = item.text;
+    itemCopyBtn.disabled = t?.status === 'working';
+    itemCopyBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(item.text);
+    });
+    head.appendChild(itemCopyBtn);
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.readOnly = true;
+    input.value = item.text;
+
+    card.appendChild(head);
+    card.appendChild(input);
+    list.appendChild(card);
+  });
+
+  const latestTitle = generatedTitles[generatedTitles.length - 1]?.text ?? '';
+  copyBtn.disabled = !latestTitle.trim() || t?.status === 'working';
+  regenBtn.disabled = state.loading || state.pendingAction === 'regenerate' || t?.status === 'working';
 }
 
 function applyPreparingFeedback() {
@@ -483,9 +536,13 @@ function bindActions() {
   });
 
   copyTitle?.addEventListener('click', async () => {
-    const input = $('title-input') as HTMLInputElement | null;
-    if (!input?.value.trim()) return;
-    await navigator.clipboard.writeText(input.value.trim());
+    const titles = state.ctx?.generatedTitles;
+    const latestTitle =
+      titles?.length
+        ? titles[titles.length - 1]?.text
+        : state.ctx?.titleTask?.text ?? state.ctx?.title ?? '';
+    if (!latestTitle?.trim()) return;
+    await navigator.clipboard.writeText(latestTitle.trim());
   });
 
   copyHtml?.addEventListener('click', async () => {

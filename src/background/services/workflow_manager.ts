@@ -7,6 +7,7 @@ import type { ImageCache } from '@/background/services/image_cache';
 import { MessageType } from '@/types/messages';
 import {
   type ArticleItem,
+  type GeneratedTitleEntry,
   type WorkflowContext,
   type WorkflowStep,
   type WorkflowStatus,
@@ -34,6 +35,25 @@ const STEP_ORDER: WorkflowStep[] = [
 
 export class WorkflowManager {
   constructor(private readonly deps: WorkflowDeps) { }
+
+  private buildGeneratedTitles(
+    ctx: WorkflowContext,
+    nextTitle: string,
+    source: GeneratedTitleEntry['source'],
+    createdAt: string
+  ): GeneratedTitleEntry[] {
+    const existing = ctx.generatedTitles?.length
+      ? [...ctx.generatedTitles]
+      : (ctx.titleTask?.text ?? ctx.title)
+        ? [{
+          text: ctx.titleTask?.text ?? ctx.title ?? '',
+          createdAt: ctx.titleTask?.updatedAt ?? ctx.capturedAt ?? createdAt,
+          source: 'initial' as const,
+        }]
+        : [];
+
+    return [...existing, { text: nextTitle, createdAt, source }];
+  }
 
   getContext(tabId: number): WorkflowContext | undefined {
     return this.deps.store.getContext(tabId);
@@ -121,15 +141,19 @@ export class WorkflowManager {
         sourceUrl: ctx.sourceUrl,
         fallbackTitle: ctx.title ?? '未命名',
       });
+      const updatedAt = new Date().toISOString();
+      const nextGeneratedTitles = this.buildGeneratedTitles(ctx, title, 'regenerated', updatedAt);
       this.deps.store.updateContext(tabId, {
         title,
         titleTask: {
           status: 'done',
           text: title,
-          updatedAt: new Date().toISOString(),
+          updatedAt,
         },
+        generatedTitles: nextGeneratedTitles,
         titleSession: { ...ctx.titleSession, history },
       });
+      this.broadcastContext(tabId);
 
       // 若已有草稿，尝试同步更新草稿标题
       const draftId = ctx.wechatDraft?.media_id;
@@ -299,9 +323,11 @@ export class WorkflowManager {
         sourceUrl: ctx.sourceUrl,
         fallbackTitle,
       });
+      const titleUpdatedAt = new Date().toISOString();
       this.deps.store.updateContext(tabId, {
         translation: { status: 'done', text: translatedText, updatedAt: new Date().toISOString() },
-        titleTask: { status: 'done', text: title, updatedAt: new Date().toISOString() },
+        titleTask: { status: 'done', text: title, updatedAt: titleUpdatedAt },
+        generatedTitles: [{ text: title, createdAt: titleUpdatedAt, source: 'initial' }],
         titleSession: { history, originalContentSample: translatedText.slice(0, 500) },
         title,
       });

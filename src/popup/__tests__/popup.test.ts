@@ -22,7 +22,7 @@ const createDom = () => {
     <div id="capture-time"></div>
     <div id="error-bar" class="hidden"></div>
     <div id="title-status"></div>
-    <input id="title-input" />
+    <div id="title-list"></div>
     <button id="btn-copy-title"></button>
     <div id="translation-status"></div>
     <textarea id="translation-text"></textarea>
@@ -264,5 +264,83 @@ describe('popup data flow', () => {
     expect(document.getElementById('step-label')!.textContent).toBe('当前：整理');
 
     resolveRunExtraction({ ok: true });
+  });
+
+  it('renders generated titles in order and lets each one be copied', async () => {
+    const portListeners: Array<(msg: unknown) => void> = [];
+    const port = {
+      name: 'wash-articles',
+      onMessage: { addListener: (fn: (msg: unknown) => void) => portListeners.push(fn) },
+      onDisconnect: { addListener: () => undefined },
+      postMessage: vi.fn(),
+      disconnect: vi.fn(),
+    } as unknown as chrome.runtime.Port;
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(globalThis.navigator, {
+      clipboard: { writeText },
+    });
+    const g = globalThis as typeof globalThis & { chrome: typeof chrome };
+    g.chrome = {
+      runtime: {
+        connect: vi.fn(() => port),
+        sendMessage,
+        openOptionsPage: vi.fn(),
+      },
+      tabs: {
+        query: vi.fn().mockResolvedValue([{ id: 1 }]),
+      },
+    } as unknown as typeof chrome;
+
+    await import('../index');
+    document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const ctx: WorkflowContext = {
+      sourceUrl: 'https://example.com',
+      items: [],
+      counts: { paragraphs: 2, images: 1, headings: 0 },
+      cachedImages: [],
+      title: '第三个标题',
+      titleTask: { status: 'done', text: '第三个标题', updatedAt: '2026-04-09T00:00:00.000Z' },
+      generatedTitles: [
+        { text: '第一个标题', createdAt: '2026-04-09T00:00:00.000Z', source: 'initial' },
+        { text: '第二个标题', createdAt: '2026-04-09T00:01:00.000Z', source: 'regenerated' },
+        { text: '第三个标题', createdAt: '2026-04-09T00:02:00.000Z', source: 'regenerated' },
+      ],
+      workflow: {
+        status: 'success',
+        currentStep: 'complete',
+        steps: {
+          extracting: { status: 'done' },
+          preparing: { status: 'done' },
+          uploading: { status: 'done' },
+          formatting: { status: 'done' },
+          publishing: { status: 'done' },
+          complete: { status: 'done' },
+          unknown: { status: 'pending' },
+        },
+      },
+    };
+
+    portListeners.forEach((fn) =>
+      fn({ type: MessageType.ContentUpdated, payload: { payload: ctx } })
+    );
+
+    const titleList = document.getElementById('title-list')!;
+    const titleCards = Array.from(titleList.querySelectorAll('[data-title-card]'));
+    expect(titleCards).toHaveLength(3);
+    expect(titleCards.map((el) => el.querySelector('input')?.value)).toEqual([
+      '第一个标题',
+      '第二个标题',
+      '第三个标题',
+    ]);
+    expect(titleCards[2]?.textContent).toContain('当前使用');
+
+    const copyButtons = Array.from(titleList.querySelectorAll('[data-copy-title]')) as HTMLButtonElement[];
+    copyButtons[1]?.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith('第二个标题');
   });
 });
